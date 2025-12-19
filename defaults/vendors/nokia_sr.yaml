@@ -1,0 +1,451 @@
+# defaults/vendors/nokia_sr.yaml
+# Defaults especificos para Nokia SR OS (7750 SR, 7250 IXR series)
+---
+meta:
+  vendor: "nokia"
+  os: "sros"
+  version: "23.x+"
+  platforms:
+    - "7750 SR-7"
+    - "7750 SR-12"
+    - "7750 SR-14s"
+    - "7750 SR-1"
+    - "7750 SR-1s"
+    - "7250 IXR-6"
+    - "7250 IXR-10"
+    - "7250 IXR-e"
+    - "7250 IXR-s"
+
+# ============================================================================
+# CONFIG STRUCTURE (MD-CLI - Model-Driven CLI)
+# ============================================================================
+config_structure:
+  format: "md-cli"
+  root: "configure"
+  stanza_open: "{"
+  stanza_close: "}"
+  commit: "commit"
+
+# ============================================================================
+# INTERFACE NAMING
+# ============================================================================
+interfaces:
+  naming:
+    physical: "{slot}/{mda}/{port}"
+    physical_connector: "{slot}/{mda}/{connector}/{port}"
+    lag: "lag-{id}"
+    loopback: "loopback{id}"
+
+  subinterface:
+    format: "{port}:{vlan_id}"
+    qinq: "{port}:{outer_vlan}.{inner_vlan}"
+
+  mtu:
+    default: 1514
+    jumbo: 9212
+
+# ============================================================================
+# PORT CONFIGURATION
+# ============================================================================
+port:
+  path: "configure port"
+
+  format: "port {slot}/{mda}/{port}"
+  admin_state: "admin-state {enable|disable}"
+  description: "description \"{description}\""
+
+  ethernet:
+    path: "ethernet"
+    mode: "mode {network|access|hybrid}"
+    encap_type: "encap-type {dot1q|qinq|null}"
+    mtu: "mtu {size}"
+    autonegotiate: "autonegotiate"
+    lldp: "lldp dest-mac {mac} {admin-status}"
+
+  lag:
+    path: "lag"
+    mode: "mode {static|lacp}"
+    port: "port {slot}/{mda}/{port}"
+    lacp_key: "lacp admin-key {key}"
+
+# ============================================================================
+# ROUTER CONFIGURATION
+# ============================================================================
+router:
+  path: "configure router"
+
+  router_id: "router-id {ip}"
+  autonomous_system: "autonomous-system {asn}"
+
+  interface:
+    path: "interface"
+    format: "interface \"{name}\""
+    address: "ipv4 primary address {ip} prefix-length {prefix}"
+    port: "port {port}"
+    loopback: "loopback"
+    bfd: "bfd transmit-interval {tx} receive {rx} multiplier {mult}"
+
+# ============================================================================
+# BGP
+# ============================================================================
+bgp:
+  path: "configure router bgp"
+
+  admin_state: "admin-state enable"
+  router_id: "router-id {ip}"
+
+  group:
+    format: "group \"{name}\""
+    peer_as: "peer-as {asn}"
+    type: "type {internal|external}"
+    local_as: "local-as as-number {asn}"
+
+  neighbor:
+    format: "neighbor {ip}"
+    group: "group \"{name}\""
+    description: "description \"{description}\""
+    authentication_key: "authentication-key \"{key}\""
+
+  family:
+    ipv4: "family ipv4 true"
+    vpn_ipv4: "family vpn-ipv4 true"
+    vpn_ipv6: "family vpn-ipv6 true"
+    evpn: "family evpn true"
+    l2_vpn: "family l2-vpn true"
+
+  options:
+    next_hop_self: "next-hop-self true"
+    cluster: "cluster cluster-id {id}"
+    bfd: "bfd-liveness admin-state enable"
+
+# ============================================================================
+# ISIS
+# ============================================================================
+isis:
+  path: "configure router isis"
+
+  format: "isis {instance}"
+  admin_state: "admin-state enable"
+  level_capability: "level-capability {level}"
+  area_address: "area-address {area}"
+  lsp_lifetime: "lsp-lifetime {seconds}"
+  overload_on_boot: "overload-on-boot timeout {seconds}"
+
+  interface:
+    format: "interface \"{name}\""
+    interface_type: "interface-type {point-to-point|broadcast}"
+    level: "level {level}"
+    metric: "level {level} metric {metric}"
+    bfd: "bfd-liveness ipv4"
+
+  segment_routing:
+    admin_state: "segment-routing admin-state enable"
+    prefix_sid_range: "segment-routing prefix-sid-range global"
+
+# ============================================================================
+# MPLS
+# ============================================================================
+mpls:
+  path: "configure router mpls"
+
+  admin_state: "admin-state enable"
+
+  interface:
+    format: "interface \"{name}\""
+    admin_state: "admin-state enable"
+
+  lsp:
+    format: "lsp \"{name}\""
+    to: "to {destination}"
+    primary: "primary \"{path}\""
+    fast_reroute: "fast-reroute facility"
+
+# ============================================================================
+# LDP
+# ============================================================================
+ldp:
+  path: "configure router ldp"
+
+  admin_state: "admin-state enable"
+
+  interface:
+    format: "interface-parameters interface \"{name}\""
+    admin_state: "admin-state enable"
+    ipv4: "ipv4 admin-state enable"
+
+  targeted_session:
+    format: "targeted-session peer {ip}"
+    admin_state: "admin-state enable"
+
+# ============================================================================
+# SEGMENT ROUTING
+# ============================================================================
+segment_routing:
+  sr_mpls:
+    path: "configure router segment-routing"
+
+    admin_state: "admin-state enable"
+
+    global_block:
+      format: "segment-routing-v4 global-sid-table"
+      start_label: "global-srgb start-label {start}"
+      index_range: "index-range {range}"
+
+    prefix_sid:
+      format: "prefix-sid-range"
+      global: "global"
+
+  srv6:
+    path: "configure router segment-routing segment-routing-v6"
+
+    admin_state: "admin-state enable"
+    source_address: "source-address {ip}"
+
+    locator:
+      format: "locator \"{name}\""
+      admin_state: "admin-state enable"
+      prefix: "prefix {prefix}"
+      block_length: "block-length {length}"
+      function_length: "function-length {length}"
+
+# ============================================================================
+# SERVICE (L3VPN - VPRN)
+# ============================================================================
+vprn:
+  path: "configure service vprn"
+
+  format: "vprn \"{name}\""
+  admin_state: "admin-state enable"
+  service_id: "service-id {id}"
+  customer: "customer \"{name}\""
+  description: "description \"{description}\""
+
+  route_distinguisher: "route-distinguisher \"{rd}\""
+
+  vrf_target:
+    format: "vrf-target"
+    community: "community \"target:{rt}\""
+    import: "import \"target:{rt}\""
+    export: "export \"target:{rt}\""
+
+  auto_bind_tunnel:
+    format: "auto-bind-tunnel"
+    resolution: "resolution filter"
+    sr_isis: "resolution-filter sr-isis true"
+    srv6: "resolution-filter srv6 true"
+
+  interface:
+    format: "interface \"{name}\""
+    admin_state: "admin-state enable"
+    ipv4_address: "ipv4 primary address {ip} prefix-length {prefix}"
+    sap: "sap {port}:{vlan}"
+
+  bgp_ipvpn:
+    mpls:
+      format: "bgp-ipvpn mpls"
+      admin_state: "admin-state enable"
+      rd: "route-distinguisher \"{rd}\""
+      vrf_target: "vrf-target community \"target:{rt}\""
+
+    srv6:
+      format: "segment-routing-v6 {instance}"
+      admin_state: "admin-state enable"
+      source_address: "source-address {ip}"
+      locator: "locator \"{name}\""
+
+  bgp:
+    format: "bgp"
+    admin_state: "admin-state enable"
+    router_id: "router-id {ip}"
+    group: "group \"{name}\""
+    neighbor: "neighbor {ip}"
+
+# ============================================================================
+# SERVICE (L2VPN - VPLS)
+# ============================================================================
+vpls:
+  path: "configure service vpls"
+
+  format: "vpls \"{name}\""
+  admin_state: "admin-state enable"
+  service_id: "service-id {id}"
+  customer: "customer \"{name}\""
+
+  stp:
+    admin_state: "stp admin-state disable"
+
+  fdb:
+    table_size: "fdb table-size {size}"
+    aging: "fdb aging {seconds}"
+
+  sap:
+    format: "sap {port}:{vlan}"
+    admin_state: "admin-state enable"
+    description: "description \"{description}\""
+
+  sdp:
+    format: "sdp {id}"
+    admin_state: "admin-state enable"
+    far_end: "far-end {ip}"
+    ldp: "ldp"
+
+  spoke_sdp:
+    format: "spoke-sdp {sdp_id}:{vc_id}"
+    admin_state: "admin-state enable"
+
+  bgp:
+    route_distinguisher: "bgp route-distinguisher \"{rd}\""
+    route_target: "bgp route-target export \"target:{rt}\" import \"target:{rt}\""
+    pw_template_bind: "bgp pw-template-binding pw-template-name \"{name}\""
+
+# ============================================================================
+# SERVICE (L2VPN - EPIPE/VPWS)
+# ============================================================================
+epipe:
+  path: "configure service epipe"
+
+  format: "epipe \"{name}\""
+  admin_state: "admin-state enable"
+  service_id: "service-id {id}"
+  customer: "customer \"{name}\""
+
+  sap:
+    format: "sap {port}:{vlan}"
+    admin_state: "admin-state enable"
+
+  spoke_sdp:
+    format: "spoke-sdp {sdp_id}:{vc_id}"
+    admin_state: "admin-state enable"
+    control_word: "control-word true"
+
+# ============================================================================
+# POLICY OPTIONS
+# ============================================================================
+policy_options:
+  path: "configure policy-options"
+
+  prefix_list:
+    format: "prefix-list \"{name}\""
+    prefix: "prefix {prefix} type {exact|longer|through}"
+
+  community:
+    format: "community \"{name}\""
+    member: "member \"target:{value}\""
+
+  as_path:
+    format: "as-path \"{name}\""
+    expression: "expression \"{regex}\""
+
+  policy_statement:
+    format: "policy-statement \"{name}\""
+    entry:
+      format: "entry {id}"
+      from: "from"
+      to: "to"
+      action: "action"
+
+  conditions:
+    prefix_list: "prefix-list [\"{name}\"]"
+    community: "community member \"{name}\""
+    as_path: "as-path name \"{name}\""
+    protocol: "protocol name [{protocol}]"
+
+  actions:
+    accept: "action-type accept"
+    reject: "action-type reject"
+    next_entry: "action-type next-entry"
+    local_preference: "local-preference {value}"
+    community_add: "community add [\"{name}\"]"
+    as_path_prepend: "as-path-prepend {asn} {times}"
+
+# ============================================================================
+# FILTER (ACL)
+# ============================================================================
+filter:
+  path: "configure filter"
+
+  ip_filter:
+    format: "ip-filter \"{name}\""
+    entry: "entry {id}"
+    match: "match"
+    action: "action"
+
+  match:
+    src_ip: "src-ip ip-prefix-list \"{name}\""
+    dst_ip: "dst-ip ip-prefix-list \"{name}\""
+    protocol: "protocol {protocol}"
+    dst_port: "dst-port eq {port}"
+
+  action:
+    accept: "accept"
+    drop: "drop"
+    forward: "forward"
+
+# ============================================================================
+# BFD
+# ============================================================================
+bfd:
+  path: "configure router bfd"
+
+  interface:
+    format: "interface \"{name}\""
+    admin_state: "admin-state enable"
+    transmit_interval: "transmit-interval {ms}"
+    receive_interval: "receive {ms}"
+    multiplier: "multiplier {mult}"
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  path: "configure qos"
+
+  sap_ingress:
+    format: "sap-ingress \"{name}\""
+    queue: "queue {id}"
+    fc: "fc \"{fc}\" queue {queue_id}"
+
+  sap_egress:
+    format: "sap-egress \"{name}\""
+    queue: "queue {id}"
+
+  network:
+    format: "network \"{name}\""
+    ingress: "ingress"
+    egress: "egress"
+
+# ============================================================================
+# SYSTEM
+# ============================================================================
+system:
+  path: "configure system"
+
+  name: "name \"{hostname}\""
+  contact: "contact \"{contact}\""
+  location: "location \"{location}\""
+
+  time:
+    zone: "time zone {zone}"
+    ntp: "time ntp server {server}"
+    prefer: "time ntp server {server} prefer"
+
+  security:
+    user:
+      format: "security user-params local-user user \"{name}\""
+      password: "password \"{password}\""
+      access: "access console ftp snmp netconf grpc"
+
+    profile:
+      format: "security profile \"{name}\""
+      entry: "entry {id} match \"{command}\" action {permit|deny}"
+
+  management:
+    snmp:
+      format: "management-interface snmp"
+      admin_state: "admin-state enable"
+      community: "community \"{name}\" access-permissions {access}"
+
+  logging:
+    format: "log"
+    syslog: "syslog \"{id}\" address {host}"
+    facility: "syslog \"{id}\" facility {facility}"

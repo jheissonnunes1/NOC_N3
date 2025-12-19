@@ -1,0 +1,150 @@
+{# templates/nokia_sr/srv6/locator.j2 #}
+{# Template SRv6 Locator para Nokia SR OS #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('nokia_sr', 'SRv6 Configuration') }}
+
+/configure {
+    router "Base" {
+        segment-routing {
+            segment-routing-v6 {
+                admin-state enable
+{% if srv6.source_address is defined %}
+                source-address {{ srv6.source_address }}
+{% elif device.loopback_ipv6 is defined %}
+                source-address {{ device.loopback_ipv6 }}
+{% endif %}
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+                locator "{{ locator.name }}" {
+                    admin-state enable
+                    prefix {
+                        ip-prefix {{ locator.prefix }}/{{ locator.prefix_length | default(64) }}
+                    }
+{% if locator.static_length is defined %}
+                    function-length {{ locator.static_length }}
+{% endif %}
+{% if locator.opcodes is defined %}
+{% for op in locator.opcodes %}
+                    static-function {
+                        {{ op.type }} {{ op.value }}
+                    }
+{% endfor %}
+{% endif %}
+{% if locator.micro_segment is defined and locator.micro_segment.enabled | default(false) %}
+                    micro-segment {
+                        admin-state enable
+                        block-length {{ locator.micro_segment.block_length | default(32) }}
+                    }
+{% endif %}
+                }
+{% endfor %}
+            }
+        }
+    }
+}
+
+{% if srv6.isis is defined %}
+{{ comment('nokia_sr', 'ISIS SRv6 Configuration') }}
+/configure {
+    router "Base" {
+        isis {{ srv6.isis.instance | default(0) }} {
+            segment-routing-v6 {
+                admin-state enable
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+                locator "{{ locator.name }}" {
+                    level-capability level-1-2
+{% if locator.prefix_sid is defined %}
+                    end-sid "{{ locator.prefix_sid }}" {
+                    }
+{% endif %}
+                }
+{% endfor %}
+            }
+        }
+    }
+}
+{% endif %}
+
+{% if srv6.te_policies is defined and srv6.te_policies | length > 0 %}
+{{ comment('nokia_sr', 'SRv6 TE Policy Configuration') }}
+/configure {
+    router "Base" {
+        segment-routing {
+            sr-policies {
+                admin-state enable
+{% for policy in srv6.te_policies %}
+                static-policy "{{ policy.name }}" {
+                    admin-state enable
+{% if policy.color is defined %}
+                    color {{ policy.color }}
+{% endif %}
+{% if policy.endpoint is defined %}
+                    head-end local
+                    endpoint "{{ policy.endpoint }}"
+                    type srv6
+{% endif %}
+{% if policy.binding_sid is defined %}
+                    binding-sid {{ policy.binding_sid }}
+{% endif %}
+{% if policy.candidate_paths is defined %}
+{% for cp in policy.candidate_paths %}
+                    segment-list "{{ cp.segment_list }}" {
+                        preference {{ cp.preference }}
+                    }
+{% endfor %}
+{% endif %}
+                }
+{% endfor %}
+            }
+        }
+    }
+}
+{% endif %}
+
+{% if srv6.segment_lists is defined and srv6.segment_lists | length > 0 %}
+{{ comment('nokia_sr', 'SRv6 Segment Lists') }}
+/configure {
+    router "Base" {
+        segment-routing {
+            segment-lists {
+{% for sl in srv6.segment_lists %}
+                segment-list "{{ sl.name }}" {
+                    admin-state enable
+{% for segment in sl.segments %}
+                    segment {{ loop.index }} {
+                        srv6-sid "{{ segment.sid }}"
+{% if segment.behavior is defined %}
+                        behavior {{ segment.behavior }}
+{% endif %}
+                    }
+{% endfor %}
+                }
+{% endfor %}
+            }
+        }
+    }
+}
+{% endif %}
+
+{% if srv6.bgp is defined and srv6.bgp.enabled | default(true) %}
+{{ comment('nokia_sr', 'BGP SRv6 Configuration') }}
+/configure {
+    router "Base" {
+        bgp {
+            segment-routing-v6 {
+                family vpn-ipv4 {
+                    admin-state enable
+                }
+                family vpn-ipv6 {
+                    admin-state enable
+                }
+                family evpn {
+                    admin-state enable
+                }
+            }
+        }
+    }
+}
+{% endif %}
+
+{{ comment('nokia_sr', 'End of SRv6 Configuration') }}

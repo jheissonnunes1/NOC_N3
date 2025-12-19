@@ -1,0 +1,255 @@
+# defaults/technologies/l3vpn.yaml
+# Configuracoes padrao para L3VPN (MPLS VPN / VRF)
+---
+meta:
+  technology: "l3vpn"
+  standards:
+    - "RFC 4364 - BGP/MPLS IP Virtual Private Networks"
+    - "RFC 4659 - BGP-MPLS IP VPN Extension for IPv6 VPN"
+  description: "Layer 3 VPN using BGP/MPLS"
+
+# ============================================================================
+# VRF CONFIGURATION
+# ============================================================================
+vrf:
+  # Route Distinguisher Format
+  rd:
+    format: "type1"  # type0=ASN:NN, type1=IP:NN, type2=ASN4:NN
+    auto_generate: false
+    pattern: "{asn}:{customer_id}"
+
+  # Route Target
+  rt:
+    format: "type0"  # ASN:NN
+    pattern: "{asn}:{vpn_id}"
+    auto_generate: false
+
+  # Label Mode
+  label_mode: "per-vrf"  # per-vrf, per-prefix, per-nexthop
+
+  # Address Families
+  address_families:
+    ipv4:
+      enabled: true
+      unicast: true
+      multicast: false
+
+    ipv6:
+      enabled: false
+      unicast: true
+      multicast: false
+
+# ============================================================================
+# BGP VPN CONFIGURATION
+# ============================================================================
+bgp:
+  # VPNv4/VPNv6 Settings
+  vpnv4:
+    enabled: true
+    send_community: "both"
+    next_hop_self: true
+    soft_reconfiguration: true
+    advertise_best_external: false
+
+  vpnv6:
+    enabled: false
+    send_community: "both"
+    next_hop_self: true
+
+  # PE-CE BGP (eBGP com cliente)
+  pe_ce:
+    default_local_pref: 100
+    default_med: 0
+    send_community: true
+    soft_reconfiguration: true
+
+    timers:
+      keepalive: 30
+      holdtime: 90
+
+    bfd:
+      enabled: true
+      interval: 300
+      multiplier: 3
+
+    prefix_limit:
+      ipv4: 1000
+      ipv6: 500
+      action: "warning"  # warning, shutdown, restart
+
+    allowas_in: false
+    as_override: false
+    default_originate: false
+
+  # Route Reflector (para VPNv4)
+  route_reflector:
+    cluster_id_format: "loopback"
+    advertise_all: true
+
+# ============================================================================
+# PE-CE ROUTING OPTIONS
+# ============================================================================
+pe_ce_routing:
+  # Static Routes
+  static:
+    preference: 1
+    tag_support: true
+
+  # BGP
+  bgp:
+    default_preference: 20
+    redistribute:
+      static: true
+      connected: true
+      ospf: false
+
+  # OSPF
+  ospf:
+    enabled: false
+    process_id_format: "customer_id"
+    area: "0.0.0.0"
+    redistribute:
+      bgp: true
+      static: true
+    sham_link: false
+
+# ============================================================================
+# SRv6 L3VPN
+# ============================================================================
+srv6:
+  enabled: false
+
+  locator:
+    name_pattern: "{customer}_LOC"
+    prefix_length: 48
+    function_length: 16
+
+  sid_allocation: "per-vrf"  # per-vrf, per-prefix, per-nexthop
+
+  behaviors:
+    end_dt4: true    # Decapsulation for IPv4
+    end_dt6: true    # Decapsulation for IPv6
+    end_dt46: false  # Dual-stack decapsulation
+
+  encapsulation:
+    reduced: false
+    source_address_interface: "Loopback0"
+
+# ============================================================================
+# SR-MPLS L3VPN
+# ============================================================================
+sr_mpls:
+  enabled: true
+
+  prefix_sid:
+    absolute: true
+    index: false
+
+  ti_lfa:
+    enabled: true
+    protection: "node"  # node, link
+
+  auto_bind_tunnel:
+    enabled: true
+    resolution: "sr-isis"
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  enabled: true
+
+  ingress:
+    trust: "dscp"
+    default_class: "be"
+
+  egress:
+    shaping: false
+    scheduling: "strict"
+
+  classes:
+    voice:
+      dscp: 46
+      bandwidth_percent: 10
+      priority: true
+
+    video:
+      dscp: 34
+      bandwidth_percent: 20
+      priority: false
+
+    critical:
+      dscp: 26
+      bandwidth_percent: 20
+      priority: false
+
+    business:
+      dscp: 18
+      bandwidth_percent: 20
+      priority: false
+
+    best_effort:
+      dscp: 0
+      bandwidth_percent: 30
+      priority: false
+
+# ============================================================================
+# SECURITY
+# ============================================================================
+security:
+  rpf:
+    enabled: true
+    mode: "loose"  # strict, loose
+
+  acl:
+    ingress: true
+    egress: false
+
+  urpf:
+    enabled: false
+    mode: "loose"
+
+# ============================================================================
+# IMPORT/EXPORT POLICIES
+# ============================================================================
+policies:
+  import:
+    name_pattern: "VPN-{customer}-IMPORT"
+    default_action: "accept"
+    prefix_filter: true
+    community_filter: false
+
+  export:
+    name_pattern: "VPN-{customer}-EXPORT"
+    default_action: "accept"
+    add_community: true
+    prepend_as: false
+
+# ============================================================================
+# MULTICAST
+# ============================================================================
+multicast:
+  enabled: false
+  mvpn:
+    enabled: false
+    type: "rosen"  # rosen, ng-mvpn
+
+# ============================================================================
+# VENDOR SPECIFIC OVERRIDES
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    vpn_instance_format: "ip vpn-instance {name}"
+    bgp_family: "ipv4-family vpn-instance {name}"
+
+  juniper_junos:
+    routing_instance_type: "vrf"
+    vrf_table_label: true
+
+  cisco_iosxr:
+    vrf_format: "vrf {name}"
+    bgp_vrf_format: "vrf {name}"
+
+  nokia_sr:
+    service_type: "vprn"
+    auto_bind_tunnel: true

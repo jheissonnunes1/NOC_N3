@@ -1,0 +1,207 @@
+# defaults/technologies/vpls.yaml
+# Configuracoes padrao para VPLS (Virtual Private LAN Service)
+---
+meta:
+  technology: "vpls"
+  standards:
+    - "RFC 4761 - Virtual Private LAN Service (VPLS) Using BGP"
+    - "RFC 4762 - Virtual Private LAN Service (VPLS) Using LDP"
+  description: "Multipoint Layer 2 VPN service"
+
+# ============================================================================
+# VPLS CONFIGURATION
+# ============================================================================
+vpls:
+  # Signaling method
+  signaling: "bgp"  # bgp, ldp
+
+  # Service ID
+  service_id:
+    auto_generate: false
+    range_start: 1
+    range_end: 65535
+
+# ============================================================================
+# BGP SIGNALING (RFC 4761)
+# ============================================================================
+bgp_signaling:
+  # Route Distinguisher
+  rd:
+    format: "type1"  # ASN:NN or IP:NN
+    pattern: "{asn}:{service_id}"
+
+  # Route Target
+  rt:
+    format: "type0"  # ASN:NN
+    pattern: "{asn}:{service_id}"
+
+  # Site configuration
+  site:
+    ve_id:
+      auto_generate: true
+      range_start: 1
+      range_end: 65535
+
+    ve_range: 10
+
+    # Label block
+    label_block:
+      offset: 0
+      size: 8
+
+  # Layer 2 info
+  layer2_info:
+    encaps_type: "ethernet"  # ethernet, vlan
+    control_flags:
+      control_word: true
+      sequencing: false
+
+# ============================================================================
+# LDP SIGNALING (RFC 4762)
+# ============================================================================
+ldp_signaling:
+  # VSI ID
+  vsi_id:
+    format: "auto"  # auto, manual
+    range_start: 1
+    range_end: 4294967295
+
+  # Pseudowire
+  pseudowire:
+    type: "ethernet"  # ethernet, vlan
+    control_word: true
+    status_tlv: true
+
+  # Targeted LDP
+  targeted_ldp:
+    enabled: true
+    hello_holdtime: 45
+    hello_interval: 15
+
+  # PW Template
+  pw_template:
+    enabled: true
+    name_pattern: "PW-TEMPLATE-{service_id}"
+
+# ============================================================================
+# MAC TABLE
+# ============================================================================
+mac_table:
+  # Learning
+  learning: true
+  learning_mode: "data-plane"  # data-plane, control-plane
+
+  # Aging
+  aging_time: 300  # seconds
+  aging_mode: "normal"  # normal, fast
+
+  # Limit
+  table_size: 10000
+  limit_action: "flood"  # flood, drop, alarm
+
+  # MAC move detection
+  move_detection:
+    enabled: true
+    threshold: 5
+    interval: 180  # seconds
+    action: "alarm"  # alarm, shutdown
+
+# ============================================================================
+# FLOODING
+# ============================================================================
+flooding:
+  unknown_unicast: true
+  broadcast: true
+  multicast: true
+
+  # Rate limiting
+  rate_limit:
+    enabled: true
+    broadcast_rate: 1000      # pps or kbps
+    multicast_rate: 1000
+    unknown_unicast_rate: 1000
+    unit: "pps"  # pps, kbps
+
+# ============================================================================
+# SPLIT HORIZON
+# ============================================================================
+split_horizon:
+  enabled: true
+  group: 0
+
+# ============================================================================
+# H-VPLS (Hierarchical VPLS)
+# ============================================================================
+h_vpls:
+  enabled: false
+
+  # Spoke/Hub mode
+  mode: "spoke"  # spoke, hub
+
+  # MTU-s (Multi-Tenant Unit Switch)
+  mtu_s:
+    enabled: false
+    qinq: false
+
+  # PE-rs (Provider Edge - Routing and Switching)
+  pe_rs:
+    enabled: false
+
+# ============================================================================
+# STP
+# ============================================================================
+stp:
+  enabled: false
+  mode: "rstp"  # rstp, mstp, disabled
+
+  # Parameters
+  priority: 32768
+  hello_time: 2
+  max_age: 20
+  forward_delay: 15
+
+# ============================================================================
+# ATTACHMENT CIRCUIT
+# ============================================================================
+attachment_circuit:
+  encapsulation:
+    dot1q:
+      enabled: true
+    qinq:
+      enabled: true
+    untagged:
+      enabled: true
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  enabled: true
+
+  ingress:
+    trust: "dot1p"
+    default_priority: 0
+
+  egress:
+    shaping: false
+
+# ============================================================================
+# VENDOR SPECIFIC
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    service_type: "vsi"
+    signaling_command: "pwsignal bgp"
+    site_command: "site {ve_id} range {ve_range}"
+
+  juniper_junos:
+    instance_type: "vpls"
+    protocols_command: "protocols vpls"
+
+  cisco_iosxr:
+    service_type: "bridge-domain"
+    vfi_command: "vfi {name}"
+
+  nokia_sr:
+    service_type: "vpls"
+    sdp_command: "sdp {id}"

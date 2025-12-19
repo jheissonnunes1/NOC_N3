@@ -1,0 +1,152 @@
+{# templates/juniper_junos/vpn/l3vpn.j2 #}
+{# Template L3VPN para Juniper Junos #}
+{% from '_macros/common.j2' import comment, section_header, format_rt, ip_address, prefix_length %}
+
+{{ section_header('juniper_junos', 'L3VPN Configuration - ' ~ vpn.name) }}
+{{ comment('juniper_junos', 'Customer: ' ~ customer.name ~ ' | ID: ' ~ customer.id | default('N/A')) }}
+
+routing-instances {
+    {{ vpn.name }} {
+        instance-type vrf;
+        route-distinguisher {{ vpn.rd }};
+{% for rt in vpn.rt_import %}
+        vrf-import {{ vpn.name }}-IMPORT;
+{% endfor %}
+{% for rt in vpn.rt_export %}
+        vrf-export {{ vpn.name }}-EXPORT;
+{% endfor %}
+{% if vpn.interfaces is defined and vpn.interfaces | length > 0 %}
+{% for intf in vpn.interfaces %}
+        interface {{ intf.name }}.{{ intf.unit | default(intf.vlan_id | default(0)) }};
+{% endfor %}
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'bgp' and vpn.routing.bgp is defined %}
+        protocols {
+            bgp {
+                group {{ vpn.name }}-CE {
+                    type external;
+{% for neighbor in vpn.routing.bgp.neighbors | default([]) %}
+                    neighbor {{ neighbor.address }} {
+                        description "{{ neighbor.description | default('CE neighbor') }}";
+                        peer-as {{ neighbor.remote_as }};
+{% if neighbor.password is defined %}
+                        authentication-key "{{ neighbor.password }}";
+{% endif %}
+{% if neighbor.bfd | default(defaults.bgp.pe_ce.bfd.enabled | default(true)) %}
+                        bfd-liveness-detection {
+                            minimum-interval {{ defaults.bgp.pe_ce.bfd.min_interval | default(300) }};
+                            multiplier {{ defaults.bgp.pe_ce.bfd.multiplier | default(3) }};
+                        }
+{% endif %}
+{% if neighbor.prefix_limit is defined %}
+                        family inet {
+                            unicast {
+                                prefix-limit {
+                                    maximum {{ neighbor.prefix_limit }};
+                                    teardown 80 idle-timeout 30;
+                                }
+                            }
+                        }
+{% endif %}
+                    }
+{% endfor %}
+                }
+            }
+        }
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'ospf' and vpn.routing.ospf is defined %}
+        protocols {
+            ospf {
+                area {{ vpn.routing.ospf.area | default('0.0.0.0') }} {
+{% for intf in vpn.interfaces | default([]) %}
+                    interface {{ intf.name }}.{{ intf.unit | default(intf.vlan_id | default(0)) }};
+{% endfor %}
+                }
+{% if vpn.routing.ospf.redistribute_bgp | default(false) %}
+                export OSPF-EXPORT-BGP;
+{% endif %}
+            }
+        }
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'static' and vpn.routing.static_routes is defined %}
+        routing-options {
+            static {
+{% for route in vpn.routing.static_routes %}
+                route {{ route.prefix }} {
+                    next-hop {{ route.next_hop }};
+{% if route.preference is defined %}
+                    preference {{ route.preference }};
+{% endif %}
+                }
+{% endfor %}
+            }
+        }
+{% endif %}
+    }
+}
+
+{% if vpn.interfaces is defined and vpn.interfaces | length > 0 %}
+{{ comment('juniper_junos', 'Interface Configuration') }}
+interfaces {
+{% for intf in vpn.interfaces %}
+    {{ intf.name }} {
+        unit {{ intf.unit | default(intf.vlan_id | default(0)) }} {
+            description "{{ intf.description | default('L3VPN Interface - ' ~ vpn.name) }}";
+{% if intf.vlan_id is defined %}
+            vlan-id {{ intf.vlan_id }};
+{% endif %}
+            family inet {
+{% if intf.ipv4_address is defined %}
+                address {{ intf.ipv4_address }};
+{% endif %}
+{% if intf.mtu is defined %}
+                mtu {{ intf.mtu }};
+{% endif %}
+            }
+{% if intf.ipv6_address is defined %}
+            family inet6 {
+                address {{ intf.ipv6_address }};
+            }
+{% endif %}
+        }
+    }
+{% endfor %}
+}
+{% endif %}
+
+{{ comment('juniper_junos', 'VRF Route Policies') }}
+policy-options {
+    policy-statement {{ vpn.name }}-IMPORT {
+        term IMPORT {
+            from {
+                protocol bgp;
+{% for rt in vpn.rt_import %}
+                community {{ vpn.name }}-RT-IMPORT;
+{% endfor %}
+            }
+            then accept;
+        }
+        term REJECT {
+            then reject;
+        }
+    }
+    policy-statement {{ vpn.name }}-EXPORT {
+        term EXPORT {
+            from protocol [ bgp direct static ospf ];
+            then {
+{% for rt in vpn.rt_export %}
+                community add {{ vpn.name }}-RT-EXPORT;
+{% endfor %}
+                accept;
+            }
+        }
+    }
+{% for rt in vpn.rt_import %}
+    community {{ vpn.name }}-RT-IMPORT members target:{{ rt }};
+{% endfor %}
+{% for rt in vpn.rt_export %}
+    community {{ vpn.name }}-RT-EXPORT members target:{{ rt }};
+{% endfor %}
+}
+
+{{ comment('juniper_junos', 'End of L3VPN Configuration - ' ~ vpn.name) }}

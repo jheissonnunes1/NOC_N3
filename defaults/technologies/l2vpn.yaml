@@ -1,0 +1,334 @@
+# defaults/technologies/l2vpn.yaml
+# Configuracoes padrao para L2VPN (VPLS, VPWS, EVPN)
+---
+meta:
+  technology: "l2vpn"
+  standards:
+    - "RFC 4761 - Virtual Private LAN Service (VPLS) Using BGP"
+    - "RFC 4762 - Virtual Private LAN Service (VPLS) Using LDP"
+    - "RFC 6624 - Layer 2 Virtual Private Networks Using BGP"
+    - "RFC 7432 - BGP MPLS-Based Ethernet VPN"
+  description: "Layer 2 VPN services including VPLS, VPWS, and EVPN"
+
+# ============================================================================
+# COMMON L2VPN SETTINGS
+# ============================================================================
+common:
+  # Service ID allocation
+  service_id:
+    auto_generate: false
+    range_start: 1
+    range_end: 65535
+
+  # MTU handling
+  mtu:
+    default: 1500
+    jumbo: 9000
+    match_check: true
+
+  # Control word
+  control_word: true
+
+  # Encapsulation types
+  encapsulation:
+    types:
+      - "ethernet"
+      - "vlan"
+      - "vlan-tagged"
+    default: "ethernet"
+
+# ============================================================================
+# VPLS CONFIGURATION
+# ============================================================================
+vpls:
+  signaling: "bgp"  # bgp, ldp, evpn
+
+  # BGP Signaling (RFC 4761)
+  bgp:
+    rd:
+      format: "type1"
+      pattern: "{asn}:{service_id}"
+
+    rt:
+      format: "type0"
+      pattern: "{asn}:{service_id}"
+
+    site:
+      ve_id_auto: true
+      ve_range: 10
+
+  # LDP Signaling (RFC 4762)
+  ldp:
+    pw_type: "ethernet"
+    pw_id_range:
+      start: 1
+      end: 4294967295
+
+    targeted_ldp: true
+    pw_status: true
+
+  # MAC Learning
+  mac:
+    learning: true
+    aging_time: 300  # seconds
+    limit: 10000
+    move_threshold: 5
+    move_interval: 180
+
+  # Flooding
+  flooding:
+    unknown_unicast: true
+    broadcast: true
+    multicast: true
+
+  # Split Horizon
+  split_horizon: true
+
+  # STP
+  stp:
+    enabled: false
+    mode: "rstp"
+
+  # H-VPLS (Hierarchical VPLS)
+  h_vpls:
+    enabled: false
+    hub_spoke: false
+
+# ============================================================================
+# VPWS CONFIGURATION (Pseudowire)
+# ============================================================================
+vpws:
+  signaling: "ldp"  # ldp, bgp, static
+
+  # Pseudowire settings
+  pseudowire:
+    type: "ethernet"  # ethernet, vlan, hdlc, ppp
+    control_word: true
+    mtu_match: true
+    status_tlv: true
+
+  # LDP Signaling
+  ldp:
+    targeted: true
+    pw_id_format: "{customer_id}{circuit_id}"
+
+  # BGP Signaling (RFC 6624)
+  bgp:
+    rd:
+      format: "type1"
+      pattern: "{asn}:{circuit_id}"
+    rt:
+      format: "type0"
+      pattern: "{asn}:{circuit_id}"
+
+  # Redundancy
+  redundancy:
+    enabled: false
+    mode: "active-standby"  # active-standby, active-active
+    revertive: true
+    revert_delay: 60
+
+  # OAM
+  oam:
+    vccv:
+      enabled: true
+      cc_type: "control-word"
+      cv_type: "bfd"
+
+# ============================================================================
+# EVPN CONFIGURATION (RFC 7432)
+# ============================================================================
+evpn:
+  # Basic settings
+  enabled: false
+  instance_type: "evpn"
+
+  # Route types
+  route_types:
+    type1_ead: true       # Ethernet Auto-discovery
+    type2_macip: true     # MAC/IP Advertisement
+    type3_imet: true      # Inclusive Multicast Ethernet Tag
+    type4_es: true        # Ethernet Segment
+    type5_prefix: true    # IP Prefix Route
+
+  # RD/RT
+  rd:
+    format: "type1"
+    pattern: "{asn}:{evi_id}"
+  rt:
+    format: "type0"
+    pattern: "{asn}:{evi_id}"
+
+  # MAC/IP handling
+  mac_ip:
+    learning: true
+    aging_time: 300
+    limit: 10000
+    mobility:
+      enabled: true
+      threshold: 5
+      duration: 180
+      freeze: false
+
+  # ARP/ND
+  arp_nd:
+    suppression: true
+    proxy: false
+    limit: 1000
+
+  # Unknown unicast
+  unknown_unicast:
+    suppression: false
+    flooding: "head-end-replication"  # head-end-replication, ingress-replication
+
+  # Multihoming
+  multihoming:
+    enabled: false
+    df_election: "default"  # default, preference, hrw
+    esi:
+      format: "type0"  # type0, type1, type3
+    aliasing: true
+    mass_withdrawal: true
+
+  # VXLAN overlay (EVPN-VXLAN)
+  vxlan:
+    enabled: false
+    vni_range:
+      start: 10000
+      end: 16777215
+    udp_port: 4789
+
+# ============================================================================
+# VSI CONFIGURATION (Huawei specific)
+# ============================================================================
+vsi:
+  # VSI type
+  type: "static"  # static, auto
+
+  # MAC settings (same as VPLS)
+  mac:
+    learning: true
+    aging_time: 300
+    limit: 10000
+
+  # PW signaling
+  pw_signaling: "bgp"  # bgp, ldp
+
+  # BGP AD
+  bgp_ad:
+    enabled: true
+    rd_format: "{asn}:{vsi_id}"
+    rt_format: "{asn}:{vsi_id}"
+
+# ============================================================================
+# ATTACHMENT CIRCUIT
+# ============================================================================
+attachment_circuit:
+  encapsulation:
+    dot1q:
+      enabled: true
+      vlan_range: "1-4094"
+    qinq:
+      enabled: true
+      outer_range: "1-4094"
+      inner_range: "1-4094"
+    untagged:
+      enabled: true
+    default:
+      enabled: true
+
+  rewrite:
+    ingress:
+      actions: ["pop", "push", "swap", "none"]
+      default: "none"
+    egress:
+      actions: ["pop", "push", "swap", "none"]
+      default: "none"
+
+# ============================================================================
+# SRv6 L2VPN
+# ============================================================================
+srv6:
+  enabled: false
+
+  locator:
+    name_pattern: "{service}_LOC"
+
+  behaviors:
+    end_dx2: true     # L2 cross-connect
+    end_dt2u: true    # L2 table unicast
+    end_dt2m: true    # L2 table multicast
+
+  encapsulation:
+    source_address_interface: "Loopback0"
+
+# ============================================================================
+# OAM
+# ============================================================================
+oam:
+  cfm:
+    enabled: false
+    level: 4
+    ccm_interval: "1s"
+
+  y1731:
+    enabled: false
+    delay_measurement: true
+    loss_measurement: true
+
+  bfd:
+    enabled: true
+    interval: 300
+    multiplier: 3
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  enabled: true
+
+  ingress:
+    trust: "dot1p"
+    default_priority: 0
+
+  egress:
+    shaping: false
+    priority_mapping: true
+
+# ============================================================================
+# SECURITY
+# ============================================================================
+security:
+  mac_filter:
+    enabled: false
+    static_mac: false
+
+  storm_control:
+    enabled: true
+    broadcast_rate: 1000  # pps
+    multicast_rate: 1000
+    unknown_unicast_rate: 1000
+
+  loop_prevention:
+    enabled: true
+    action: "shutdown"
+
+# ============================================================================
+# VENDOR SPECIFIC
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    service_type: "vsi"
+    pw_signal: "bgp"
+
+  juniper_junos:
+    instance_type: "vpls"
+    control_word: true
+
+  cisco_iosxr:
+    bridge_group: true
+    xconnect_group: true
+
+  nokia_sr:
+    service_type: "vpls"
+    sdp_required: true

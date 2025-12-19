@@ -1,0 +1,346 @@
+# defaults/vendors/juniper_junos.yaml
+# Defaults especificos para Juniper Junos (MX series, PTX series)
+---
+meta:
+  vendor: "juniper"
+  os: "junos"
+  version: "21.x+"
+  platforms:
+    - "MX204"
+    - "MX304"
+    - "MX480"
+    - "MX960"
+    - "MX10003"
+    - "MX10008"
+    - "PTX1000"
+    - "PTX10001"
+
+# ============================================================================
+# INTERFACE NAMING
+# ============================================================================
+interfaces:
+  naming:
+    ethernet_100g: "et-{fpc}/{pic}/{port}"
+    ethernet_40g: "et-{fpc}/{pic}/{port}"
+    ethernet_10g: "xe-{fpc}/{pic}/{port}"
+    ethernet_1g: "ge-{fpc}/{pic}/{port}"
+    bundle: "ae{id}"
+    loopback: "lo{id}"
+    irb: "irb.{unit}"
+
+  subinterface:
+    format: "{interface}.{unit}"
+    encapsulation: "vlan-id {vlan_id}"
+
+  mtu:
+    default: 1514
+    jumbo: 9192
+
+# ============================================================================
+# CONFIG STRUCTURE (Hierarchical)
+# ============================================================================
+config_structure:
+  # Junos usa configuracao hierarquica em blocos
+  format: "hierarchical"
+  stanza_open: "{"
+  stanza_close: "}"
+  set_format: "set {path} {value}"
+
+# ============================================================================
+# BGP
+# ============================================================================
+bgp:
+  path: "protocols bgp"
+
+  group:
+    format: "group {name}"
+    type: "type {internal|external}"
+    peer_as: "peer-as {asn}"
+    local_as: "local-as {asn}"
+
+  neighbor:
+    format: "neighbor {ip}"
+    description: "description \"{description}\""
+    authentication_key: "authentication-key \"{key}\""
+
+  family:
+    inet_unicast: "family inet unicast"
+    inet_vpn: "family inet-vpn unicast"
+    inet6_vpn: "family inet6-vpn unicast"
+    evpn: "family evpn signaling"
+    l2vpn: "family l2vpn signaling"
+
+  options:
+    next_hop_self: "next-hop self"
+    cluster: "cluster {id}"
+    bfd_liveness: "bfd-liveness-detection"
+
+# ============================================================================
+# ISIS
+# ============================================================================
+isis:
+  path: "protocols isis"
+
+  interface:
+    format: "interface {interface}"
+    level: "level {level} metric {metric}"
+    point_to_point: "point-to-point"
+    bfd: "bfd-liveness-detection"
+
+  options:
+    level: "level {level}"
+    wide_metrics: "wide-metrics-only"
+    overload: "overload timeout {seconds}"
+    lsp_lifetime: "lsp-lifetime {seconds}"
+
+# ============================================================================
+# MPLS
+# ============================================================================
+mpls:
+  path: "protocols mpls"
+
+  interface:
+    format: "interface {interface}"
+
+  ldp:
+    path: "protocols ldp"
+    interface: "interface {interface}"
+    transport: "transport-address {interface}"
+    igp_sync: "igp-synchronization holddown-interval {seconds}"
+
+  rsvp:
+    path: "protocols rsvp"
+    interface: "interface {interface}"
+
+# ============================================================================
+# SEGMENT ROUTING
+# ============================================================================
+segment_routing:
+  sr_mpls:
+    path: "protocols source-packet-routing"
+
+    srgb:
+      format: "segment-routing-global-block {start} {end}"
+
+    isis:
+      enable: "source-packet-routing"
+      node_segment: "node-segment ipv4-index {index}"
+      ti_lfa: "backup-spf-options use-post-convergence-lfa"
+
+  srv6:
+    path: "routing-options source-packet-routing srv6"
+
+    locator:
+      format: "locator {name}"
+      prefix: "{prefix}"
+
+    isis:
+      enable: "source-packet-routing srv6"
+      locator: "locator {name}"
+
+# ============================================================================
+# ROUTING INSTANCE (L3VPN)
+# ============================================================================
+routing_instance:
+  path: "routing-instances"
+
+  format: "routing-instances {name}"
+  instance_type: "instance-type vrf"
+  interface: "interface {interface}"
+
+  rd: "route-distinguisher {rd}"
+
+  vrf_target:
+    format: "vrf-target"
+    import: "import target:{rt}"
+    export: "export target:{rt}"
+
+  vrf_table_label: "vrf-table-label"
+
+  protocols:
+    bgp:
+      path: "protocols bgp"
+      group: "group {name}"
+      neighbor: "neighbor {ip}"
+
+    static:
+      path: "routing-options static"
+      route: "route {prefix} next-hop {next_hop}"
+
+# ============================================================================
+# EVPN / VPLS
+# ============================================================================
+evpn:
+  path: "routing-instances {name}"
+  instance_type: "instance-type evpn"
+
+  protocols:
+    evpn: "protocols evpn"
+    encapsulation: "encapsulation vxlan"
+
+  vni: "vni {id}"
+
+vpls:
+  path: "routing-instances {name}"
+  instance_type: "instance-type vpls"
+
+  protocols:
+    vpls: "protocols vpls"
+    site: "site {name} site-identifier {id}"
+
+  interface: "interface {interface}"
+  rd: "route-distinguisher {rd}"
+  vrf_target: "vrf-target target:{rt}"
+
+# ============================================================================
+# L2CIRCUIT (VPWS)
+# ============================================================================
+l2circuit:
+  path: "protocols l2circuit"
+
+  neighbor:
+    format: "neighbor {remote_pe}"
+    interface: "interface {interface}"
+    virtual_circuit_id: "virtual-circuit-id {vc_id}"
+    encapsulation: "encapsulation-type {type}"
+    control_word: "control-word"
+
+# ============================================================================
+# POLICY OPTIONS
+# ============================================================================
+policy_options:
+  path: "policy-options"
+
+  policy_statement:
+    format: "policy-statement {name}"
+    term: "term {term_name}"
+    from: "from"
+    then: "then"
+
+  prefix_list:
+    format: "prefix-list {name}"
+    prefix: "{prefix}"
+
+  community:
+    format: "community {name} members {members}"
+
+  as_path:
+    format: "as-path {name} \"{regex}\""
+
+  conditions:
+    community: "community {name}"
+    prefix_list: "prefix-list {name}"
+    as_path: "as-path {name}"
+    protocol: "protocol {protocol}"
+
+  actions:
+    accept: "accept"
+    reject: "reject"
+    local_preference: "local-preference {value}"
+    community_add: "community add {name}"
+    as_path_prepend: "as-path-prepend \"{asn}\""
+    next_hop: "next-hop {ip}"
+
+# ============================================================================
+# FIREWALL (ACL)
+# ============================================================================
+firewall:
+  path: "firewall"
+
+  family:
+    inet: "family inet"
+    inet6: "family inet6"
+
+  filter:
+    format: "filter {name}"
+    term: "term {term_name}"
+    from: "from"
+    then: "then"
+
+  conditions:
+    source_address: "source-address {address}"
+    destination_address: "destination-address {address}"
+    protocol: "protocol {protocol}"
+    destination_port: "destination-port {port}"
+
+  actions:
+    accept: "accept"
+    discard: "discard"
+    reject: "reject"
+    count: "count {counter_name}"
+    policer: "policer {policer_name}"
+
+# ============================================================================
+# BFD
+# ============================================================================
+bfd:
+  path: "protocols bfd"
+
+  interface: "interface {interface}"
+  minimum_interval: "minimum-interval {ms}"
+  multiplier: "multiplier {mult}"
+
+  # Para BGP
+  bgp_bfd: "bfd-liveness-detection minimum-interval {ms} multiplier {mult}"
+
+# ============================================================================
+# CLASS OF SERVICE (QoS)
+# ============================================================================
+class_of_service:
+  path: "class-of-service"
+
+  classifier:
+    format: "classifiers dscp {name}"
+    forwarding_class: "forwarding-class {class} loss-priority {priority} code-points {dscp}"
+
+  scheduler:
+    format: "schedulers {name}"
+    transmit_rate: "transmit-rate percent {percent}"
+    priority: "priority {priority}"
+    buffer_size: "buffer-size percent {percent}"
+
+  scheduler_map:
+    format: "scheduler-maps {name}"
+    forwarding_class: "forwarding-class {class} scheduler {scheduler}"
+
+  interface:
+    format: "interfaces {interface}"
+    scheduler_map: "scheduler-map {name}"
+    unit: "unit {unit}"
+
+# ============================================================================
+# SYSTEM
+# ============================================================================
+system:
+  path: "system"
+
+  hostname: "host-name {hostname}"
+  domain_name: "domain-name {domain}"
+  time_zone: "time-zone {tz}"
+
+  root_authentication: "root-authentication encrypted-password \"{hash}\""
+
+  login:
+    user: "login user {username}"
+    class: "class {class}"
+    authentication: "authentication encrypted-password \"{hash}\""
+
+  services:
+    ssh: "services ssh"
+    netconf: "services netconf ssh"
+
+  ntp:
+    server: "ntp server {server}"
+    prefer: "ntp server {server} prefer"
+
+  syslog:
+    host: "syslog host {host}"
+    facility: "syslog host {host} {facility} {severity}"
+
+  snmp:
+    community: "snmp community {name} authorization {access}"
+    trap_group: "snmp trap-group {name}"
+
+  authentication_order: "authentication-order [tacplus password]"
+
+  tacplus_server: "tacplus-server {server} secret \"{secret}\""

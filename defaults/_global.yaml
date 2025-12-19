@@ -1,0 +1,319 @@
+# defaults/_global.yaml
+# Configuracoes globais padrao para todos os clientes e vendors
+---
+meta:
+  version: "1.0.0"
+  description: "NOC N3 Global Defaults"
+  last_updated: "2024-12-18"
+
+# ============================================================================
+# ORGANIZACAO
+# ============================================================================
+organization:
+  name: "NOC N3 Consultoria"
+  domain: "noc-n3.local"
+  country: "BR"
+
+# ============================================================================
+# BGP DEFAULTS
+# ============================================================================
+bgp:
+  # Timers padrao
+  timers:
+    keepalive: 30
+    holdtime: 90
+    connect_retry: 30
+    min_route_advertisement: 5
+
+  # Valores padrao
+  default_local_pref: 100
+  default_med: 0
+
+  # Address Families
+  address_families:
+    ipv4_unicast:
+      enabled: true
+      send_community: "both"
+      soft_reconfiguration: true
+    vpnv4:
+      enabled: true
+      send_community: "both"
+      next_hop_self: true
+    vpnv6:
+      enabled: false
+      send_community: "both"
+      next_hop_self: true
+    l2vpn_evpn:
+      enabled: true
+      send_community: "both"
+
+  # Route Reflector
+  route_reflector:
+    cluster_id_format: "loopback"  # loopback ou custom
+
+  # Seguranca BGP
+  security:
+    ttl_security: true
+    ttl_hops: 1
+    graceful_restart: true
+    graceful_restart_time: 120
+
+# ============================================================================
+# IGP DEFAULTS
+# ============================================================================
+isis:
+  instance_name: "CORE"
+  level: "level-2"
+  metric_style: "wide"
+  overload_on_startup: 300
+  lsp_mtu: 1492
+  lsp_lifetime: 65535
+  lsp_refresh: 900
+
+  timers:
+    hello_interval: 10
+    hello_multiplier: 3
+    spf_initial: 50
+    spf_second: 200
+    spf_max: 5000
+
+  authentication:
+    enabled: true
+    type: "md5"
+
+ospf:
+  timers:
+    hello_interval: 10
+    dead_interval: 40
+    retransmit_interval: 5
+    transmit_delay: 1
+
+  reference_bandwidth: 100000  # 100G
+
+# ============================================================================
+# MPLS DEFAULTS
+# ============================================================================
+mpls:
+  # LDP
+  ldp:
+    enabled: false  # Preferir SR-MPLS
+    session_holdtime: 180
+    keepalive_interval: 60
+    igp_sync: true
+
+  # RSVP-TE
+  rsvp:
+    enabled: false
+    refresh_interval: 30
+    refresh_multiplier: 3
+    hello_interval: 3
+
+  # Segment Routing MPLS
+  sr_mpls:
+    enabled: true
+    srgb:
+      start: 16000
+      end: 23999
+    srlb:
+      start: 15000
+      end: 15999
+    ti_lfa:
+      enabled: true
+      protection: "node"
+
+# ============================================================================
+# SRv6 DEFAULTS
+# ============================================================================
+srv6:
+  enabled: false
+  source_address_interface: "Loopback0"
+
+  encapsulation:
+    reduced: false
+    micro_segment: false
+
+  locator:
+    prefix_length: 48
+    function_length: 16
+    args_length: 0
+
+# ============================================================================
+# L3VPN DEFAULTS
+# ============================================================================
+l3vpn:
+  rd_format: "type1"  # ASN:NN
+  rt_format: "type0"  # ASN:NN
+  label_mode: "per-vrf"
+
+  ipv4:
+    enabled: true
+  ipv6:
+    enabled: false
+
+  export_policy: "VPN-EXPORT"
+  import_policy: "VPN-IMPORT"
+
+# ============================================================================
+# L2VPN DEFAULTS
+# ============================================================================
+l2vpn:
+  vpls:
+    signaling: "bgp"  # bgp ou ldp
+    mac_limit: 10000
+    mac_aging: 300
+    flooding: true
+    learning: true
+    split_horizon: true
+
+  vpws:
+    control_word: true
+    mtu_match: true
+    pw_type: "ethernet"
+
+  evpn:
+    arp_suppression: true
+    unknown_unicast_suppression: false
+    mac_mobility:
+      enabled: true
+      threshold: 5
+      duration: 180
+
+# ============================================================================
+# QoS DEFAULTS
+# ============================================================================
+qos:
+  enabled: true
+
+  classes:
+    - name: "ef"
+      dscp: 46
+      priority: 1
+      bandwidth_percent: 10
+      description: "Expedited Forwarding - Voice"
+
+    - name: "af41"
+      dscp: 34
+      priority: 2
+      bandwidth_percent: 15
+      description: "Assured Forwarding 41 - Video"
+
+    - name: "af31"
+      dscp: 26
+      priority: 3
+      bandwidth_percent: 15
+      description: "Assured Forwarding 31 - Critical Data"
+
+    - name: "af21"
+      dscp: 18
+      priority: 4
+      bandwidth_percent: 20
+      description: "Assured Forwarding 21 - Business"
+
+    - name: "be"
+      dscp: 0
+      priority: 5
+      bandwidth_percent: 40
+      description: "Best Effort"
+
+# ============================================================================
+# INTERFACE DEFAULTS
+# ============================================================================
+interfaces:
+  mtu:
+    core: 9216
+    access: 1500
+    management: 1500
+
+  load_interval: 30
+
+  bfd:
+    enabled: true
+    min_interval: 300
+    multiplier: 3
+    mode: "demand"
+
+  dampening:
+    enabled: false
+    half_life: 30
+    reuse: 1500
+    suppress: 3000
+    max_suppress: 60
+
+# ============================================================================
+# MANAGEMENT DEFAULTS
+# ============================================================================
+management:
+  ssh:
+    enabled: true
+    version: 2
+    timeout: 300
+    retries: 3
+
+  snmp:
+    version: "v3"
+    security_level: "authPriv"
+    auth_protocol: "sha256"
+    priv_protocol: "aes256"
+
+  ntp:
+    enabled: true
+    prefer_local: false
+
+  syslog:
+    enabled: true
+    facility: "local7"
+    severity: "informational"
+
+  aaa:
+    authentication: "tacacs"
+    authorization: "tacacs"
+    accounting: "tacacs"
+    fallback_local: true
+
+# ============================================================================
+# SECURITY DEFAULTS
+# ============================================================================
+security:
+  control_plane:
+    rate_limit: true
+    acl_enabled: true
+
+  bogon_filter: true
+
+  rpki:
+    enabled: true
+    validation_mode: "strict"
+
+  prefix_list:
+    max_prefix_ipv4: 1000000
+    max_prefix_ipv6: 100000
+
+  urpf:
+    mode: "loose"  # strict, loose, disabled
+
+# ============================================================================
+# LOGGING DEFAULTS
+# ============================================================================
+logging:
+  buffer_size: 65536
+  console: false
+  monitor: true
+
+  severity_levels:
+    emergencies: true
+    alerts: true
+    critical: true
+    errors: true
+    warnings: true
+    notifications: true
+    informational: true
+    debugging: false
+
+# ============================================================================
+# BACKUP DEFAULTS
+# ============================================================================
+backup:
+  retention_days: 90
+  compression: true
+  encryption: false
+  format: "text"  # text, xml, json

@@ -1,0 +1,93 @@
+{# templates/huawei_vrp/srv6/locator.j2 #}
+{# Template SRv6 Locator para Huawei VRP #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('huawei_vrp', 'SRv6 Configuration') }}
+
+#
+# SRv6 Global Configuration
+#
+segment-routing ipv6
+{% if srv6.source_address is defined %}
+ encapsulation source-address {{ srv6.source_address }}
+{% elif device.loopback_ipv6 is defined %}
+ encapsulation source-address {{ device.loopback_ipv6 }}
+{% endif %}
+ #
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+ locator {{ locator.name }} ipv6-prefix {{ locator.prefix }} {{ locator.prefix_length | default(64) }}
+{% if locator.static_length is defined %}
+  static {{ locator.static_length }}
+{% endif %}
+{% if locator.args_length is defined %}
+  args {{ locator.args_length }}
+{% endif %}
+{% if locator.opcodes is defined %}
+  opcode
+{% for op in locator.opcodes %}
+   {{ op.type }} {{ op.value }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+ #
+#
+
+{% if srv6.isis is defined %}
+#
+# ISIS SRv6 Configuration
+#
+isis {{ srv6.isis.instance | default(1) }}
+ segment-routing ipv6
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+  locator {{ locator.name }}
+{% if locator.prefix_sid is defined %}
+   prefix-sid {{ locator.prefix_sid }}
+{% endif %}
+{% endfor %}
+ #
+#
+{% endif %}
+
+{% if srv6.te_policies is defined and srv6.te_policies | length > 0 %}
+#
+# SRv6 TE Policy
+#
+segment-routing ipv6
+{% for policy in srv6.te_policies %}
+ te-policy {{ policy.name }}
+{% if policy.binding_sid is defined %}
+  binding-sid ipv6 {{ policy.binding_sid }}
+{% endif %}
+{% if policy.color is defined %}
+  color {{ policy.color }}
+{% endif %}
+{% if policy.endpoint is defined %}
+  end-point {{ policy.endpoint }}
+{% endif %}
+{% if policy.candidate_paths is defined %}
+{% for cp in policy.candidate_paths %}
+  candidate-path preference {{ cp.preference }} explicit segment-list {{ cp.segment_list }}
+{% endfor %}
+{% endif %}
+ #
+{% endfor %}
+#
+{% endif %}
+
+{% if srv6.segment_lists is defined and srv6.segment_lists | length > 0 %}
+#
+# SRv6 Segment Lists
+#
+segment-routing ipv6
+{% for sl in srv6.segment_lists %}
+ segment-list {{ sl.name }}
+{% for segment in sl.segments %}
+  index {{ loop.index }} sid {{ segment.sid }}{% if segment.behavior is defined %} behavior {{ segment.behavior }}{% endif %}
+
+{% endfor %}
+ #
+{% endfor %}
+#
+{% endif %}
+
+{{ comment('huawei_vrp', 'End of SRv6 Configuration') }}

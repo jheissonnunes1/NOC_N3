@@ -1,0 +1,99 @@
+{# templates/juniper_junos/srv6/locator.j2 #}
+{# Template SRv6 Locator para Juniper Junos #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('juniper_junos', 'SRv6 Configuration') }}
+
+routing-options {
+    source-packet-routing {
+        srv6 {
+{% if srv6.source_address is defined %}
+            encapsulation {
+                source-address {{ srv6.source_address }};
+            }
+{% elif device.loopback_ipv6 is defined %}
+            encapsulation {
+                source-address {{ device.loopback_ipv6 }};
+            }
+{% endif %}
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+            locator {{ locator.name }} {
+                {{ locator.prefix }}/{{ locator.prefix_length | default(64) }};
+{% if locator.static_length is defined %}
+                function-length {{ locator.static_length }};
+{% endif %}
+{% if locator.opcodes is defined %}
+{% for op in locator.opcodes %}
+                static-opcode {{ op.type }} {{ op.value }};
+{% endfor %}
+{% endif %}
+            }
+{% endfor %}
+        }
+    }
+}
+
+{% if srv6.isis is defined %}
+{{ comment('juniper_junos', 'ISIS SRv6 Configuration') }}
+protocols {
+    isis {
+        source-packet-routing {
+            srv6 {
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+                locator {{ locator.name }} {
+{% if locator.prefix_sid is defined %}
+                    end-sid {{ locator.prefix_sid }};
+{% endif %}
+                }
+{% endfor %}
+            }
+        }
+    }
+}
+{% endif %}
+
+{% if srv6.te_policies is defined and srv6.te_policies | length > 0 %}
+{{ comment('juniper_junos', 'SRv6 TE Policy Configuration') }}
+routing-options {
+    source-packet-routing {
+{% for policy in srv6.te_policies %}
+        sr-policy {{ policy.name }} {
+{% if policy.color is defined %}
+            color {{ policy.color }};
+{% endif %}
+{% if policy.endpoint is defined %}
+            end-point {{ policy.endpoint }};
+{% endif %}
+{% if policy.binding_sid is defined %}
+            binding-segment-id {{ policy.binding_sid }};
+{% endif %}
+{% if policy.candidate_paths is defined %}
+{% for cp in policy.candidate_paths %}
+            candidate-path {
+                preference {{ cp.preference }};
+                segment-list {{ cp.segment_list }};
+            }
+{% endfor %}
+{% endif %}
+        }
+{% endfor %}
+    }
+}
+{% endif %}
+
+{% if srv6.segment_lists is defined and srv6.segment_lists | length > 0 %}
+{{ comment('juniper_junos', 'SRv6 Segment Lists') }}
+routing-options {
+    source-packet-routing {
+{% for sl in srv6.segment_lists %}
+        segment-list {{ sl.name }} {
+{% for segment in sl.segments %}
+            {{ segment.sid }}{% if segment.behavior is defined %} behavior {{ segment.behavior }}{% endif %};
+{% endfor %}
+        }
+{% endfor %}
+    }
+}
+{% endif %}
+
+{{ comment('juniper_junos', 'End of SRv6 Configuration') }}

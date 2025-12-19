@@ -1,0 +1,117 @@
+{# templates/juniper_junos/vpn/vpls.j2 #}
+{# Template VPLS para Juniper Junos #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('juniper_junos', 'VPLS Configuration - ' ~ l2vpn.name) }}
+{{ comment('juniper_junos', 'Customer: ' ~ customer.name ~ ' | Service ID: ' ~ l2vpn.service_id | default('N/A')) }}
+
+routing-instances {
+    {{ l2vpn.name }} {
+        instance-type vpls;
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+        route-distinguisher {{ l2vpn.rd }};
+{% for rt in l2vpn.rt_export | default([l2vpn.rd]) %}
+        vrf-target target:{{ rt }};
+{% endfor %}
+{% endif %}
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+{% for ac in l2vpn.access_interfaces %}
+        interface {{ ac.interface }}.{{ ac.unit | default(ac.outer_vlan | default(0)) }};
+{% endfor %}
+{% endif %}
+        protocols {
+            vpls {
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+                site-range {{ l2vpn.vpls.ve_range | default(10) }};
+                no-tunnel-services;
+                site {{ l2vpn.vpls.site_name | default(l2vpn.name ~ '-SITE') }} {
+                    site-identifier {{ l2vpn.vpls.ve_id }};
+{% for ac in l2vpn.access_interfaces | default([]) %}
+                    interface {{ ac.interface }}.{{ ac.unit | default(ac.outer_vlan | default(0)) }};
+{% endfor %}
+                }
+{% elif l2vpn.signaling == 'ldp' %}
+                vpls-id {{ l2vpn.service_id }};
+{% for peer in l2vpn.vpls.peers | default([]) %}
+                neighbor {{ peer.pe_address }};
+{% endfor %}
+{% endif %}
+{% if l2vpn.vpls is defined %}
+{% if l2vpn.vpls.mac_table_size is defined %}
+                mac-table-size {
+                    {{ l2vpn.vpls.mac_table_size }};
+                }
+{% endif %}
+{% if l2vpn.vpls.learning | default(true) == false %}
+                no-mac-learning;
+{% endif %}
+{% endif %}
+            }
+        }
+    }
+}
+
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+{{ comment('juniper_junos', 'Interface Configuration') }}
+interfaces {
+{% for ac in l2vpn.access_interfaces %}
+    {{ ac.interface }} {
+        flexible-vlan-tagging;
+        encapsulation flexible-ethernet-services;
+        unit {{ ac.unit | default(ac.outer_vlan | default(0)) }} {
+            description "{{ ac.description | default('VPLS Access - ' ~ l2vpn.name) }}";
+{% if ac.encapsulation | default('dot1q') == 'dot1q' %}
+{% if ac.outer_vlan is defined %}
+            vlan-id {{ ac.outer_vlan }};
+{% endif %}
+            encapsulation vlan-vpls;
+{% elif ac.encapsulation == 'qinq' %}
+            vlan-tags outer {{ ac.outer_vlan }} inner {{ ac.inner_vlan }};
+            encapsulation vlan-vpls;
+{% elif ac.encapsulation == 'default' or ac.encapsulation == 'untagged' %}
+            encapsulation ethernet-vpls;
+{% endif %}
+{% if ac.rewrite is defined %}
+            input-vlan-map {
+{% if ac.rewrite.ingress == 'pop' %}
+                pop;
+{% elif ac.rewrite.ingress == 'push' %}
+                push;
+                vlan-id {{ ac.rewrite.ingress_vlan }};
+{% endif %}
+            }
+{% endif %}
+            family vpls;
+        }
+    }
+{% endfor %}
+}
+{% endif %}
+
+{% if l2vpn.storm_control is defined and l2vpn.storm_control.enabled | default(true) %}
+{{ comment('juniper_junos', 'Storm Control Configuration') }}
+{% for ac in l2vpn.access_interfaces | default([]) %}
+interfaces {
+    {{ ac.interface }} {
+        unit {{ ac.unit | default(ac.outer_vlan | default(0)) }} {
+            family vpls {
+                policer {
+                    input STORM-CONTROL-{{ l2vpn.name }};
+                }
+            }
+        }
+    }
+}
+{% endfor %}
+firewall {
+    policer STORM-CONTROL-{{ l2vpn.name }} {
+        if-exceeding {
+            bandwidth-limit {{ l2vpn.storm_control.broadcast_rate | default(10000000) }};
+            burst-size-limit {{ l2vpn.storm_control.burst | default(1500000) }};
+        }
+        then discard;
+    }
+}
+{% endif %}
+
+{{ comment('juniper_junos', 'End of VPLS Configuration - ' ~ l2vpn.name) }}

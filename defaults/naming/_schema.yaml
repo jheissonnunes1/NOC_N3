@@ -1,0 +1,406 @@
+# defaults/naming/_schema.yaml
+# Schema base para naming conventions - clientes podem fazer override
+---
+meta:
+  version: "1.0.0"
+  description: "NOC N3 Naming Convention Schema"
+
+# ============================================================================
+# DELIMITADORES E FORMATACAO
+# ============================================================================
+formatting:
+  delimiters:
+    primary: "-"        # Separador principal (ex: PE01-BRSP01)
+    secondary: "_"      # Separador secundario (ex: VRF_CLIENTE_CORP)
+    hierarchy: "."      # Separador hierarquico (ex: 100GE1/0/1.100)
+
+  case:
+    hostnames: "upper"    # UPPER, lower, preserve
+    site_codes: "upper"
+    vrf_names: "upper"
+    interface_descriptions: "upper"
+    vlan_names: "upper"
+
+  max_lengths:
+    hostname: 63
+    interface_description: 80
+    vrf_name: 32
+    vlan_name: 32
+    policy_name: 64
+    community_name: 32
+
+# ============================================================================
+# SITE NAMING
+# ============================================================================
+sites:
+  pattern: "{country_code}{city_code}{site_number}"
+
+  components:
+    country_code:
+      type: "string"
+      length: 2
+      case: "upper"
+      source: "iso_3166_1_alpha2"
+      description: "Codigo do pais ISO 3166-1 alpha-2"
+
+    city_code:
+      type: "string"
+      length: 2
+      min_length: 2
+      max_length: 4
+      case: "upper"
+      description: "Codigo da cidade"
+
+    site_number:
+      type: "string"
+      length: 2
+      format: "zero_padded"
+      start: 1
+      description: "Numero sequencial do site"
+
+  examples:
+    - code: "BRSP01"
+      description: "Brasil, Sao Paulo, Site 01"
+    - code: "BRRJ02"
+      description: "Brasil, Rio de Janeiro, Site 02"
+    - code: "ARBA01"
+      description: "Argentina, Buenos Aires, Site 01"
+
+  city_codes:
+    BR:
+      SP: "Sao Paulo"
+      RJ: "Rio de Janeiro"
+      CTB: "Curitiba"
+      POA: "Porto Alegre"
+      BH: "Belo Horizonte"
+      BSB: "Brasilia"
+      FOR: "Fortaleza"
+      SSA: "Salvador"
+      REC: "Recife"
+      MAN: "Manaus"
+    AR:
+      BA: "Buenos Aires"
+      COR: "Cordoba"
+    CL:
+      SCL: "Santiago"
+    CO:
+      BOG: "Bogota"
+    MX:
+      MEX: "Mexico City"
+      GDL: "Guadalajara"
+    US:
+      MIA: "Miami"
+      NYC: "New York"
+      LAX: "Los Angeles"
+
+# ============================================================================
+# DEVICE/HOSTNAME NAMING
+# ============================================================================
+devices:
+  pattern: "{role}{number}-{site_code}"
+
+  components:
+    role:
+      type: "string"
+      length: 2
+      min_length: 2
+      max_length: 3
+      case: "upper"
+      description: "Funcao do equipamento"
+
+    number:
+      type: "string"
+      length: 2
+      format: "zero_padded"
+      start: 1
+      description: "Numero sequencial"
+
+    site_code:
+      type: "reference"
+      ref: "sites.pattern"
+      description: "Codigo do site"
+
+  roles:
+    PE:
+      full_name: "Provider Edge"
+      description: "Router de borda do provedor, conecta clientes"
+      vendors: ["huawei_vrp", "juniper_junos", "cisco_iosxr", "nokia_sr"]
+
+    P:
+      full_name: "Provider Core"
+      description: "Router de core/backbone"
+      vendors: ["huawei_vrp", "juniper_junos", "cisco_iosxr", "nokia_sr"]
+
+    RR:
+      full_name: "Route Reflector"
+      description: "BGP Route Reflector"
+      vendors: ["huawei_vrp", "juniper_junos", "cisco_iosxr", "nokia_sr"]
+
+    AGG:
+      full_name: "Aggregation"
+      description: "Switch/Router de agregacao"
+      vendors: ["huawei_vrp", "juniper_junos", "cisco_iosxr"]
+
+    ACC:
+      full_name: "Access"
+      description: "Switch de acesso"
+      vendors: ["huawei_vrp", "cisco_iosxr"]
+
+    CE:
+      full_name: "Customer Edge"
+      description: "Router do lado do cliente (gerenciado)"
+      vendors: ["huawei_vrp", "juniper_junos", "cisco_iosxr"]
+
+    CPE:
+      full_name: "Customer Premises Equipment"
+      description: "Equipamento nas instalacoes do cliente"
+      vendors: ["huawei_vrp", "cisco_iosxr"]
+
+  examples:
+    - hostname: "PE01-BRSP01"
+      description: "Provider Edge 01, Sao Paulo Site 01"
+    - hostname: "P02-BRRJ01"
+      description: "Provider Core 02, Rio de Janeiro Site 01"
+    - hostname: "RR01-BRSP01"
+      description: "Route Reflector 01, Sao Paulo Site 01"
+    - hostname: "AGG03-BRCTB01"
+      description: "Aggregation 03, Curitiba Site 01"
+
+# ============================================================================
+# INTERFACE NAMING
+# ============================================================================
+interfaces:
+  physical:
+    huawei_vrp:
+      patterns:
+        ethernet_100g: "100GE{slot}/{subslot}/{port}"
+        ethernet_40g: "40GE{slot}/{subslot}/{port}"
+        ethernet_10g: "10GE{slot}/{subslot}/{port}"
+        ethernet_1g: "GigabitEthernet{slot}/{subslot}/{port}"
+      examples:
+        - "100GE1/0/1"
+        - "10GE2/0/12"
+
+    juniper_junos:
+      patterns:
+        ethernet_100g: "et-{fpc}/{pic}/{port}"
+        ethernet_40g: "et-{fpc}/{pic}/{port}"
+        ethernet_10g: "xe-{fpc}/{pic}/{port}"
+        ethernet_1g: "ge-{fpc}/{pic}/{port}"
+      examples:
+        - "et-0/0/0"
+        - "xe-1/2/3"
+
+    cisco_iosxr:
+      patterns:
+        ethernet_100g: "HundredGigE{rack}/{slot}/{instance}/{port}"
+        ethernet_40g: "FortyGigE{rack}/{slot}/{instance}/{port}"
+        ethernet_10g: "TenGigE{rack}/{slot}/{instance}/{port}"
+        ethernet_1g: "GigabitEthernet{rack}/{slot}/{instance}/{port}"
+      examples:
+        - "HundredGigE0/0/0/1"
+        - "TenGigE0/1/0/5"
+
+    nokia_sr:
+      patterns:
+        default: "{slot}/{mda}/{port}"
+        connector: "{slot}/{mda}/{connector}/{port}"
+      examples:
+        - "1/1/1"
+        - "1/1/c1/1"
+
+  bundles:
+    huawei_vrp: "Eth-Trunk{id}"
+    juniper_junos: "ae{id}"
+    cisco_iosxr: "Bundle-Ether{id}"
+    nokia_sr: "lag-{id}"
+
+  loopbacks:
+    huawei_vrp: "LoopBack{id}"
+    juniper_junos: "lo{id}"
+    cisco_iosxr: "Loopback{id}"
+    nokia_sr: "loopback{id}"
+
+  subinterfaces:
+    huawei_vrp: "{interface}.{vlan_id}"
+    juniper_junos: "{interface}.{unit}"
+    cisco_iosxr: "{interface}.{subinterface_id}"
+    nokia_sr: "{port}:{vlan_id}"
+
+  descriptions:
+    pattern: "{type}:{peer}:{circuit_id}:{bandwidth}"
+    types:
+      - "CORE"
+      - "PEERING"
+      - "CUSTOMER"
+      - "L3VPN"
+      - "L2VPN"
+      - "MGMT"
+      - "UPLINK"
+    examples:
+      - "CORE:P01-BRRJ01:CKT-12345:100G"
+      - "PEERING:AS64500:IX-SP:10G"
+      - "CUSTOMER:EMPRESA-XYZ:CKT-67890:1G"
+      - "L3VPN:VRF-CLIENTE-A:PE02-BRSP01:10G"
+
+# ============================================================================
+# VLAN NAMING
+# ============================================================================
+vlans:
+  ranges:
+    management:
+      start: 1
+      end: 99
+      description: "Gerencia de equipamentos"
+
+    infrastructure:
+      start: 100
+      end: 499
+      description: "Infraestrutura interna"
+
+    peering:
+      start: 500
+      end: 999
+      description: "Peerings e IX"
+
+    customers:
+      start: 1000
+      end: 3999
+      description: "VLANs de clientes"
+
+    reserved:
+      start: 4000
+      end: 4094
+      description: "Reservado para uso futuro"
+
+  naming:
+    pattern: "{type}_{identifier}_{site}"
+    examples:
+      - "MGMT_ROUTERS_BRSP01"
+      - "PEER_AS64500_IX"
+      - "CUST_EMPRESA-XYZ_BRSP01"
+      - "INFRA_BACKBONE_P2P"
+
+# ============================================================================
+# TUNNEL NAMING
+# ============================================================================
+tunnels:
+  rsvp_te:
+    pattern: "TE_{source}_{destination}_{path_option}"
+    path_options:
+      PRIMARY: "Caminho principal (shortest IGP)"
+      BACKUP: "Caminho de backup (disjunto)"
+      LATENCY: "Otimizado para latencia"
+    examples:
+      - "TE_PE01-BRSP01_PE02-BRRJ01_PRIMARY"
+      - "TE_PE01-BRSP01_PE02-BRRJ01_BACKUP"
+
+  sr_policies:
+    pattern: "SRP_{color}_{endpoint}_{intent}"
+    colors:
+      100: "Low Latency"
+      200: "High Bandwidth"
+      300: "Best Effort"
+      400: "Disjoint Primary"
+      500: "Disjoint Backup"
+    examples:
+      - "SRP_100_PE02-BRRJ01_LOWLAT"
+      - "SRP_200_PE03-BRCTB01_HIGHBW"
+
+  srv6_policies:
+    pattern: "SRV6_{color}_{tail_end}"
+    examples:
+      - "SRV6_100_2001:db8:cafe::1"
+
+  segment_lists:
+    pattern: "SL_{policy}_{preference}"
+    examples:
+      - "SL_SRP_100_PE02_PREF100"
+      - "SL_SRP_100_PE02_PREF200"
+
+# ============================================================================
+# VPN NAMING
+# ============================================================================
+vpn:
+  l3vpn:
+    vrf_pattern: "VRF_{customer}_{service_type}"
+    rd_pattern: "{asn}:{customer_id}"
+    rt_pattern: "{asn}:{vpn_id}"
+    examples:
+      vrf:
+        - "VRF_EMPRESA-XYZ_CORP"
+        - "VRF_BANCO-ABC_INTERNET"
+        - "VRF_GOVERNO-DEF_MPLS"
+      rd:
+        - "64500:1001"
+        - "10.255.0.1:100"
+      rt:
+        - "64500:1001"
+        - "target:64500:1001"
+
+  l2vpn:
+    vsi_pattern: "VSI_{customer}_{service_id}"
+    vpls_pattern: "VPLS_{customer}_{service_id}"
+    vpws_pattern: "VPWS_{customer}_{circuit_id}"
+    evpn_pattern: "EVPN_{customer}_{service_id}"
+    examples:
+      vsi: "VSI_EMPRESA-XYZ_001"
+      vpls: "VPLS_BANCO-ABC_L2CORP"
+      vpws: "VPWS_EMPRESA-XYZ_CKT12345"
+      evpn: "EVPN_CLIENTE-A_001"
+
+# ============================================================================
+# POLICY NAMING
+# ============================================================================
+policies:
+  route_policy:
+    pattern: "{direction}-{scope}-{purpose}"
+    examples:
+      - "IMPORT-CUSTOMER-DEFAULT"
+      - "EXPORT-UPSTREAM-FULL"
+      - "IMPORT-PEER-FILTERED"
+
+  prefix_list:
+    pattern: "PL-{direction}-{scope}"
+    examples:
+      - "PL-IN-CUSTOMER-A"
+      - "PL-OUT-BOGONS"
+      - "PL-IN-UPSTREAM-FULL"
+
+  community_list:
+    pattern: "CL-{purpose}"
+    examples:
+      - "CL-BLACKHOLE"
+      - "CL-NO-EXPORT"
+      - "CL-CUSTOMER-A"
+
+  as_path:
+    pattern: "ASP-{purpose}"
+    examples:
+      - "ASP-CUSTOMER-ONLY"
+      - "ASP-UPSTREAM-TRANSIT"
+
+# ============================================================================
+# BGP COMMUNITY NAMING
+# ============================================================================
+communities:
+  standard:
+    pattern: "{asn}:{value}"
+    ranges:
+      customer_id: "1-999"
+      traffic_eng: "1000-1999"
+      local_pref: "2000-2999"
+      prepend: "3000-3999"
+      blackhole: "666"
+
+  extended:
+    patterns:
+      route_target: "rt:{asn}:{value}"
+      site_of_origin: "soo:{asn}:{value}"
+
+  large:
+    pattern: "{asn}:{function}:{value}"
+    functions:
+      0: "informational"
+      1: "action"
+      2: "localpref"

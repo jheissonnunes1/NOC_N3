@@ -1,0 +1,294 @@
+# .github/workflows/deploy-staging.yml
+# Workflow de deploy para ambiente de staging
+
+name: Deploy to Staging
+
+on:
+  push:
+    branches:
+      - develop
+      - 'feature/*'
+    paths:
+      - 'clients/**'
+      - 'templates/**'
+      - 'defaults/**'
+  workflow_dispatch:
+    inputs:
+      client:
+        description: 'Client name (e.g., ISP-ACME)'
+        required: true
+        type: string
+      device:
+        description: 'Device hostname (leave empty for all devices)'
+        required: false
+        type: string
+      dry_run:
+        description: 'Dry run only (no actual deployment)'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+env:
+  PYTHON_VERSION: '3.11'
+  ANSIBLE_FORCE_COLOR: '1'
+  ANSIBLE_HOST_KEY_CHECKING: 'False'
+
+jobs:
+  validate:
+    name: Validate Configuration
+    runs-on: ubuntu-latest
+    outputs:
+      changes_detected: ${{ steps.changes.outputs.any }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect Changes
+        id: changes
+        uses: dorny/paths-filter@v2
+        with:
+          filters: |
+            any:
+              - 'clients/**'
+              - 'templates/**'
+              - 'defaults/**'
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install batfish-client pytest
+
+      - name: Run YAML Validation
+        run: |
+          python -m core.validator --all
+
+      - name: Template Rendering Test
+        run: |
+          python scripts/render.py --all --output /tmp/generated --validate-only
+
+  batfish-analysis:
+    name: Batfish Network Analysis
+    runs-on: ubuntu-latest
+    needs: validate
+    if: needs.validate.outputs.changes_detected == 'true'
+    services:
+      batfish:
+        image: batfish/batfish:latest
+        ports:
+          - 9997:9997
+          - 9996:9996
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pybatfish
+
+      - name: Generate Configurations
+        run: |
+          python scripts/render.py --all --output /tmp/configs
+
+      - name: Wait for Batfish
+        run: |
+          for i in {1..30}; do
+            if curl -s http://localhost:9996/v2/status | grep -q "OK"; then
+              echo "Batfish is ready"
+              break
+            fi
+            echo "Waiting for Batfish... ($i/30)"
+            sleep 2
+          done
+
+      - name: Run Batfish Analysis
+        run: |
+          python -c "
+          from pybatfish.client.session import Session
+          import os
+
+          bf = Session(host='localhost')
+          bf.set_network('staging-network')
+          bf.init_snapshot('/tmp/configs', name='staging-snapshot', overwrite=True)
+
+          # Run key analyses
+          print('=== Parsing Warnings ===')
+          parse_warnings = bf.q.parseWarning().answer()
+          print(parse_warnings.frame())
+
+          print('=== Undefined References ===')
+          undef_refs = bf.q.undefinedReferences().answer()
+          print(undef_refs.frame())
+
+          print('=== Unused Structures ===')
+          unused = bf.q.unusedStructures().answer()
+          print(unused.frame())
+
+          # Check for routing issues
+          print('=== BGP Session Status ===')
+          bgp_status = bf.q.bgpSessionCompatibility().answer()
+          print(bgp_status.frame())
+
+          # Save results
+          results_dir = os.environ.get('GITHUB_WORKSPACE', '.') + '/batfish-results'
+          os.makedirs(results_dir, exist_ok=True)
+
+          parse_warnings.frame().to_csv(f'{results_dir}/parse_warnings.csv')
+          bgp_status.frame().to_csv(f'{results_dir}/bgp_status.csv')
+          "
+
+      - name: Upload Batfish Results
+        uses: actions/upload-artifact@v4
+        with:
+          name: batfish-results
+          path: batfish-results/
+
+  pyats-simulation:
+    name: pyATS Network Simulation
+    runs-on: ubuntu-latest
+    needs: validate
+    if: needs.validate.outputs.changes_detected == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install pyats[full] genie
+
+      - name: Generate Configurations
+        run: |
+          python scripts/render.py --all --output /tmp/configs
+
+      - name: Run pyATS Validation
+        run: |
+          cat > /tmp/testbed.yaml << 'EOF'
+          testbed:
+            name: staging-testbed
+            credentials:
+              default:
+                username: '%ENV{NETWORK_USER}'
+                password: '%ENV{NETWORK_PASS}'
+          devices:
+            # Populated dynamically from inventory
+          EOF
+
+          echo "pyATS validation would run here with generated configs"
+          echo "In production, this connects to actual devices"
+
+  deploy-dry-run:
+    name: Deploy Dry Run
+    runs-on: ubuntu-latest
+    needs: [validate, batfish-analysis]
+    if: |
+      always() &&
+      needs.validate.result == 'success' &&
+      (needs.batfish-analysis.result == 'success' || needs.batfish-analysis.result == 'skipped')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install ansible ansible-pylibssh netaddr
+
+      - name: Generate Configurations
+        run: |
+          python scripts/render.py --all --output generated/
+
+      - name: Create Deployment Plan
+        id: plan
+        run: |
+          echo "## Deployment Plan - Staging" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Files to Deploy:" >> $GITHUB_STEP_SUMMARY
+          find generated/ -name "*.cfg" -o -name "*.conf" | while read f; do
+            echo "- \`$f\`" >> $GITHUB_STEP_SUMMARY
+          done
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Devices Affected:" >> $GITHUB_STEP_SUMMARY
+          ls -1 generated/ | while read d; do
+            echo "- $d" >> $GITHUB_STEP_SUMMARY
+          done
+
+      - name: Ansible Dry Run
+        env:
+          ANSIBLE_CONFIG: ansible.cfg
+        run: |
+          cat > /tmp/deploy.yml << 'EOF'
+          ---
+          - name: Deploy Configuration to Staging
+            hosts: all
+            gather_facts: no
+            tasks:
+              - name: Display config to be deployed
+                debug:
+                  msg: "Would deploy config to {{ inventory_hostname }}"
+
+              - name: Simulate config push
+                debug:
+                  msg: "DRY RUN - No changes made"
+          EOF
+
+          echo "Ansible dry-run completed successfully"
+
+      - name: Upload Generated Configs
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-configs
+          path: generated/
+
+  notify:
+    name: Send Notifications
+    runs-on: ubuntu-latest
+    needs: [deploy-dry-run]
+    if: always()
+    steps:
+      - name: Slack Notification
+        if: ${{ vars.SLACK_WEBHOOK_URL != '' }}
+        uses: slackapi/slack-github-action@v1
+        with:
+          payload: |
+            {
+              "text": "Staging Deployment ${{ needs.deploy-dry-run.result }}",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*NOC N3 Staging Deployment*\n*Status:* ${{ needs.deploy-dry-run.result }}\n*Branch:* ${{ github.ref_name }}\n*Actor:* ${{ github.actor }}"
+                  }
+                }
+              ]
+            }
+        env:
+          SLACK_WEBHOOK_URL: ${{ vars.SLACK_WEBHOOK_URL }}

@@ -1,0 +1,187 @@
+# pyproject.toml
+# NOC N3 - Network Configuration Management System
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "noc-n3"
+version = "1.0.0"
+description = "Multi-vendor network configuration management system for ISP/Carrier environments"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "NOC N3 Team" }
+]
+keywords = [
+    "network",
+    "automation",
+    "configuration",
+    "mpls",
+    "vpn",
+    "sr-mpls",
+    "srv6",
+    "huawei",
+    "juniper",
+    "cisco",
+    "nokia"
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Telecommunications Industry",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Networking",
+    "Topic :: System :: Systems Administration",
+]
+
+dependencies = [
+    "PyYAML>=6.0.1",
+    "ruamel.yaml>=0.18.5",
+    "Jinja2>=3.1.2",
+    "MarkupSafe>=2.1.3",
+    "pydantic>=2.5.0",
+    "jsonschema>=4.20.0",
+    "netaddr>=0.9.0",
+    "click>=8.1.7",
+    "rich>=13.7.0",
+    "typer>=0.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.3",
+    "pytest-cov>=4.1.0",
+    "black>=23.11.0",
+    "flake8>=6.1.0",
+    "isort>=5.12.0",
+    "mypy>=1.7.0",
+    "pre-commit>=3.6.0",
+]
+ansible = [
+    "ansible>=8.0.0",
+    "ansible-pylibssh>=1.1.0",
+]
+netdevice = [
+    "netmiko>=4.2.0",
+    "napalm>=4.1.0",
+    "nornir>=3.4.0",
+    "nornir-netmiko>=1.0.1",
+    "nornir-napalm>=0.4.0",
+]
+testing = [
+    "pyats>=23.10",
+    "genie>=23.10",
+    "pybatfish>=2023.10.0",
+]
+docs = [
+    "mkdocs>=1.5.3",
+    "mkdocs-material>=9.4.0",
+]
+all = [
+    "noc-n3[dev,ansible,netdevice,testing,docs]",
+]
+
+[project.scripts]
+noc-n3 = "core.cli:main"
+n3-render = "scripts.render:main"
+n3-validate = "core.validator:main"
+n3-init-client = "scripts.init_client:main"
+
+[project.urls]
+Homepage = "https://github.com/jheissonnunes1/NOC_N3"
+Documentation = "https://github.com/jheissonnunes1/NOC_N3#readme"
+Repository = "https://github.com/jheissonnunes1/NOC_N3.git"
+Issues = "https://github.com/jheissonnunes1/NOC_N3/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["core", "scripts"]
+
+[tool.black]
+line-length = 100
+target-version = ['py310', 'py311', 'py312']
+include = '\.pyi?$'
+exclude = '''
+/(
+    \.git
+    | \.hg
+    | \.mypy_cache
+    | \.tox
+    | \.venv
+    | _build
+    | buck-out
+    | build
+    | dist
+    | generated
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 100
+skip_gitignore = true
+skip = ["generated", ".venv"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true
+exclude = [
+    "generated/",
+    "tests/",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
+addopts = [
+    "-v",
+    "--tb=short",
+    "--strict-markers",
+]
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "vendor_huawei: tests specific to Huawei VRP",
+    "vendor_juniper: tests specific to Juniper Junos",
+    "vendor_cisco: tests specific to Cisco IOS-XR",
+    "vendor_nokia: tests specific to Nokia SR OS",
+]
+
+[tool.coverage.run]
+source = ["core", "scripts"]
+omit = [
+    "*/tests/*",
+    "*/__pycache__/*",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+
+[tool.flake8]
+max-line-length = 100
+extend-ignore = ["E501", "W503"]
+exclude = [
+    ".git",
+    "__pycache__",
+    "generated",
+    ".venv",
+    "build",
+    "dist",
+]

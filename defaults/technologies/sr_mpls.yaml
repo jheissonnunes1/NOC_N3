@@ -1,0 +1,309 @@
+# defaults/technologies/sr_mpls.yaml
+# Configuracoes padrao para Segment Routing MPLS
+---
+meta:
+  technology: "sr_mpls"
+  standards:
+    - "RFC 8402 - Segment Routing Architecture"
+    - "RFC 8660 - Segment Routing with MPLS Data Plane"
+    - "RFC 8667 - IS-IS Extensions for Segment Routing"
+    - "RFC 8669 - OSPF Extensions for Segment Routing"
+  description: "Segment Routing with MPLS data plane"
+
+# ============================================================================
+# GLOBAL SR-MPLS CONFIGURATION
+# ============================================================================
+global:
+  enabled: true
+
+  # Segment Routing Global Block (SRGB)
+  srgb:
+    start: 16000
+    end: 23999
+    size: 8000
+
+  # Segment Routing Local Block (SRLB)
+  srlb:
+    start: 15000
+    end: 15999
+    size: 1000
+
+  # Prefer SR-MPLS over LDP
+  prefer_sr: true
+
+  # Mapping server
+  mapping_server:
+    enabled: false
+
+# ============================================================================
+# PREFIX SID
+# ============================================================================
+prefix_sid:
+  # Allocation mode
+  allocation:
+    mode: "absolute"  # absolute, index
+    auto: false
+
+  # Node SID range (dentro do SRGB)
+  node_sid:
+    range_start: 0
+    range_end: 999
+
+  # Anycast SID
+  anycast:
+    enabled: false
+    range_start: 1000
+    range_end: 1999
+
+  # Algorithm
+  algorithm:
+    default: 0  # SPF
+    flex_algo: false
+
+# ============================================================================
+# ADJACENCY SID
+# ============================================================================
+adjacency_sid:
+  # Allocation
+  allocation:
+    mode: "dynamic"  # dynamic, explicit
+    range: "srlb"    # srlb, dynamic
+
+  # Protected adjacency SID
+  protection:
+    enabled: true
+    backup_path: true
+
+  # Adjacency SID per interface
+  per_interface: true
+
+# ============================================================================
+# IGP INTEGRATION
+# ============================================================================
+igp:
+  # IS-IS (preferred for SR-MPLS)
+  isis:
+    enabled: true
+    level: "level-2"
+
+    # SR capability advertisement
+    sr_capability: true
+
+    # Prefix SID sub-TLV
+    prefix_sid_sub_tlv: true
+
+    # Adjacency SID advertisement
+    adjacency_sid: true
+
+    # SRGB advertisement
+    srgb_advertisement: true
+
+  # OSPF
+  ospf:
+    enabled: false
+    area: "0.0.0.0"
+
+    # SR capability
+    sr_capability: true
+
+    # Prefix SID
+    prefix_sid: true
+
+# ============================================================================
+# TI-LFA (Topology Independent Loop-Free Alternate)
+# ============================================================================
+ti_lfa:
+  enabled: true
+
+  # Protection type
+  protection: "node"  # node, link, node-link
+
+  # Tiebreaker
+  tiebreaker:
+    node_protection: 10
+    srlg_disjoint: 20
+    default: 30
+
+  # Maximum SID depth
+  max_labels: 3
+
+  # SRLG protection
+  srlg:
+    enabled: false
+    strict: false
+
+  # Preparation time
+  prep_time: 200  # ms
+
+# ============================================================================
+# SR TRAFFIC ENGINEERING
+# ============================================================================
+traffic_engineering:
+  enabled: true
+
+  # SR-TE Policy
+  policy:
+    # Color
+    color:
+      enabled: true
+      range_start: 1
+      range_end: 4294967295
+
+    # Binding SID
+    binding_sid:
+      dynamic: true
+      range: "srlb"
+
+    # Candidate path
+    candidate_path:
+      dynamic: true
+      explicit: true
+      preference_default: 100
+
+  # On-Demand Next-hop (ODN)
+  odn:
+    enabled: true
+    color_mapping: true
+
+  # PCE (Path Computation Element)
+  pce:
+    enabled: false
+    address: null
+    precedence: 10
+    report_all: true
+
+  # Constraints
+  constraints:
+    affinity:
+      enabled: true
+      colors: 32
+
+    metric:
+      types: ["igp", "te", "latency", "hopcount"]
+
+    bandwidth:
+      enabled: false
+
+    disjoint:
+      enabled: false
+
+# ============================================================================
+# SEGMENT LIST
+# ============================================================================
+segment_list:
+  # Maximum segments
+  max_labels: 10
+
+  # Segment types
+  types:
+    prefix_sid: true
+    adjacency_sid: true
+    binding_sid: true
+
+  # Weighted ECMP
+  weighted_ecmp: true
+
+# ============================================================================
+# FLEX-ALGO
+# ============================================================================
+flex_algo:
+  enabled: false
+
+  # Algorithm definitions
+  algorithms:
+    - id: 128
+      name: "LOW-LATENCY"
+      metric_type: "delay"
+      priority: 100
+
+    - id: 129
+      name: "HIGH-BW"
+      metric_type: "igp"
+      include_any: ["high-bw"]
+      priority: 90
+
+    - id: 130
+      name: "AVOID-SRLG"
+      metric_type: "igp"
+      exclude_srlg: true
+      priority: 80
+
+# ============================================================================
+# MICROLOOP AVOIDANCE
+# ============================================================================
+microloop_avoidance:
+  enabled: true
+
+  # Local delay
+  rib_update_delay: 5000  # ms
+
+  # Segment routing
+  sr_delay: 10000  # ms
+
+# ============================================================================
+# ANYCAST SID
+# ============================================================================
+anycast:
+  enabled: false
+
+  # Anycast groups
+  groups: []
+
+# ============================================================================
+# INTERWORKING WITH LDP
+# ============================================================================
+ldp_interworking:
+  enabled: false
+
+  # SR-to-LDP
+  sr_to_ldp: true
+
+  # LDP-to-SR
+  ldp_to_sr: true
+
+  # Prefer SR
+  prefer_sr: true
+
+# ============================================================================
+# OAM
+# ============================================================================
+oam:
+  # MPLS OAM for SR
+  lsp_ping:
+    enabled: true
+    nil_fec: true
+
+  lsp_traceroute:
+    enabled: true
+
+  # Performance measurement
+  pm:
+    delay: true
+    loss: true
+    interval: 10000  # ms
+
+# ============================================================================
+# VENDOR SPECIFIC
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    command: "segment-routing mpls"
+    srgb_command: "segment-routing global-block {start} {end}"
+    prefix_sid_command: "prefix-sid absolute {sid}"
+    ti_lfa_command: "frr ti-lfa"
+
+  juniper_junos:
+    path: "protocols source-packet-routing"
+    srgb_command: "source-packet-routing srgb start-label {start} index-range {range}"
+    prefix_sid_command: "node-segment ipv4-index {index}"
+
+  cisco_iosxr:
+    command: "segment-routing"
+    srgb_command: "global-block {start} {end}"
+    prefix_sid_command: "prefix-sid absolute {sid}"
+    ti_lfa_command: "fast-reroute per-prefix ti-lfa"
+
+  nokia_sr:
+    path: "segment-routing"
+    srgb_command: "segment-routing-v4 global-srgb start-label {start} index-range {range}"
+    prefix_sid_command: "prefix-sid-range global"

@@ -1,0 +1,117 @@
+{# templates/cisco_iosxr/srv6/locator.j2 #}
+{# Template SRv6 Locator para Cisco IOS-XR #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('cisco_iosxr', 'SRv6 Configuration') }}
+
+!
+! SRv6 Global Configuration
+!
+segment-routing
+ srv6
+{% if srv6.source_address is defined %}
+  encapsulation
+   source-address {{ srv6.source_address }}
+  !
+{% elif device.loopback_ipv6 is defined %}
+  encapsulation
+   source-address {{ device.loopback_ipv6 }}
+  !
+{% endif %}
+  locators
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+   locator {{ locator.name }}
+    micro-segment behavior unode psp-usd
+    prefix {{ locator.prefix }}/{{ locator.prefix_length | default(64) }}
+{% if locator.opcodes is defined %}
+{% for op in locator.opcodes %}
+    opcode {{ op.type }} {{ op.value }}
+{% endfor %}
+{% endif %}
+   !
+{% endfor %}
+  !
+ !
+!
+
+{% if srv6.isis is defined %}
+!
+! ISIS SRv6 Configuration
+!
+router isis {{ srv6.isis.instance | default('CORE') }}
+ address-family ipv6 unicast
+  segment-routing srv6
+{% for locator in srv6.locators | default([srv6.locator]) if locator is defined %}
+   locator {{ locator.name }}
+{% endfor %}
+  !
+ !
+!
+{% endif %}
+
+{% if srv6.te_policies is defined and srv6.te_policies | length > 0 %}
+!
+! SRv6 TE Policy Configuration
+!
+segment-routing
+ traffic-eng
+{% for policy in srv6.te_policies %}
+  policy {{ policy.name }}
+{% if policy.color is defined %}
+   color {{ policy.color }}
+{% endif %}
+{% if policy.endpoint is defined %}
+   end-point ipv6 {{ policy.endpoint }}
+{% endif %}
+{% if policy.binding_sid is defined %}
+   binding-sid srv6 {{ policy.binding_sid }}
+{% endif %}
+{% if policy.candidate_paths is defined %}
+   candidate-paths
+{% for cp in policy.candidate_paths %}
+    preference {{ cp.preference }}
+     explicit segment-list {{ cp.segment_list }}
+    !
+{% endfor %}
+   !
+{% endif %}
+  !
+{% endfor %}
+ !
+!
+{% endif %}
+
+{% if srv6.segment_lists is defined and srv6.segment_lists | length > 0 %}
+!
+! SRv6 Segment Lists
+!
+segment-routing
+ traffic-eng
+{% for sl in srv6.segment_lists %}
+  segment-list {{ sl.name }}
+{% for segment in sl.segments %}
+   index {{ loop.index }} mpls srv6-sid {{ segment.sid }}{% if segment.behavior is defined %} behavior {{ segment.behavior }}{% endif %}
+
+{% endfor %}
+  !
+{% endfor %}
+ !
+!
+{% endif %}
+
+{% if srv6.micro_sid is defined and srv6.micro_sid.enabled | default(false) %}
+!
+! Micro-SID Configuration (SRv6 uSID)
+!
+segment-routing
+ srv6
+  micro-segment
+   block-length {{ srv6.micro_sid.block_length | default(32) }}
+   node-id length {{ srv6.micro_sid.node_id_length | default(16) }}
+   function-length {{ srv6.micro_sid.function_length | default(16) }}
+  !
+ !
+!
+{% endif %}
+
+{{ comment('cisco_iosxr', 'End of SRv6 Configuration') }}

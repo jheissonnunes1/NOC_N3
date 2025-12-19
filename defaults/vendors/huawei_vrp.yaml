@@ -1,0 +1,287 @@
+# defaults/vendors/huawei_vrp.yaml
+# Defaults especificos para Huawei VRP (NE series, ATN series)
+---
+meta:
+  vendor: "huawei"
+  os: "vrp"
+  version: "8.x"
+  platforms:
+    - "NE40E"
+    - "NE5000E"
+    - "NE9000"
+    - "ATN910"
+    - "ATN950"
+
+# ============================================================================
+# INTERFACE NAMING
+# ============================================================================
+interfaces:
+  naming:
+    ethernet_100g: "100GE{slot}/{subslot}/{port}"
+    ethernet_40g: "40GE{slot}/{subslot}/{port}"
+    ethernet_10g: "10GE{slot}/{subslot}/{port}"
+    ethernet_1g: "GigabitEthernet{slot}/{subslot}/{port}"
+    bundle: "Eth-Trunk{id}"
+    loopback: "LoopBack{id}"
+    vlanif: "Vlanif{vlan_id}"
+    null: "NULL0"
+
+  subinterface:
+    format: "{interface}.{vlan_id}"
+    encapsulation: "dot1q"
+
+  mtu:
+    default: 1500
+    jumbo: 9216
+
+# ============================================================================
+# BGP
+# ============================================================================
+bgp:
+  instance_format: "bgp {asn}"
+
+  peer_group:
+    enabled: true
+    format: "group {name}"
+
+  address_family:
+    ipv4_unicast: "ipv4-family unicast"
+    vpnv4: "ipv4-family vpnv4"
+    vpnv6: "ipv6-family vpnv6"
+    l2vpn_evpn: "l2vpn-family evpn"
+
+  commands:
+    peer: "peer {ip} as-number {asn}"
+    description: "peer {ip} description {description}"
+    password: "peer {ip} password cipher {password}"
+    bfd: "peer {ip} bfd enable"
+    enable: "peer {ip} enable"
+    next_hop_self: "peer {ip} next-hop-local"
+    route_reflector: "peer {ip} reflect-client"
+    send_community: "peer {ip} advertise-community"
+
+# ============================================================================
+# ISIS
+# ============================================================================
+isis:
+  instance_format: "isis {instance_id}"
+  network_entity: "network-entity {net}"
+
+  commands:
+    level: "is-level {level}"
+    cost_style: "cost-style wide"
+    circuit_type: "isis circuit-type {type}"
+    metric: "isis cost {cost}"
+    bfd: "isis bfd enable"
+
+# ============================================================================
+# MPLS
+# ============================================================================
+mpls:
+  global:
+    enable: "mpls"
+    lsr_id: "mpls lsr-id {loopback_ip}"
+
+  ldp:
+    enable: "mpls ldp"
+    transport: "mpls ldp transport-address {interface}"
+    igp_sync: "mpls ldp igp-sync"
+
+  te:
+    enable: "mpls te"
+    cspf: "mpls te cspf"
+
+  commands:
+    interface_enable: "mpls"
+    ldp_enable: "mpls ldp"
+    te_enable: "mpls te"
+
+# ============================================================================
+# SEGMENT ROUTING
+# ============================================================================
+segment_routing:
+  sr_mpls:
+    global:
+      enable: "segment-routing mpls"
+      srgb: "segment-routing global-block {start} {end}"
+      srlb: "segment-routing local-block {start} {end}"
+
+    isis:
+      enable: "segment-routing mpls"
+      prefix_sid: "prefix-sid absolute {sid}"
+      ti_lfa: "frr ti-lfa"
+
+  srv6:
+    global:
+      enable: "segment-routing ipv6"
+      source: "encapsulation source-address {ip}"
+
+    locator:
+      format: "locator {name} ipv6-prefix {prefix} {length}"
+      static: "static {length}"
+
+    isis:
+      enable: "segment-routing ipv6"
+      locator: "locator {name}"
+
+# ============================================================================
+# VPN INSTANCE (L3VPN)
+# ============================================================================
+vpn_instance:
+  format: "ip vpn-instance {name}"
+
+  commands:
+    rd: "route-distinguisher {rd}"
+    rt_import: "vpn-target {rt} import-extcommunity"
+    rt_export: "vpn-target {rt} export-extcommunity"
+    ipv4_family: "ipv4-family"
+    ipv6_family: "ipv6-family"
+
+  interface_binding: "ip binding vpn-instance {name}"
+
+  bgp:
+    family: "ipv4-family vpn-instance {name}"
+    neighbor: "peer {ip} as-number {asn}"
+
+  srv6:
+    enable: "segment-routing ipv6"
+    locator: "locator {name} auto-sid"
+
+# ============================================================================
+# VSI (L2VPN)
+# ============================================================================
+vsi:
+  format: "vsi {name} static"
+
+  signaling:
+    bgp:
+      enable: "pwsignal bgp"
+      rd: "route-distinguisher {rd}"
+      rt_export: "vpn-target {rt} export-extcommunity"
+      rt_import: "vpn-target {rt} import-extcommunity"
+      site: "site {ve_id} range {ve_range}"
+
+    ldp:
+      enable: "pwsignal ldp"
+      vsi_id: "vsi-id {id}"
+      peer: "peer {ip} pw-id {pw_id}"
+
+  mac:
+    limit: "mac-address limit maximum {limit}"
+    aging: "mac-address aging-time {seconds}"
+
+  interface_binding: "l2 binding vsi {name}"
+
+  encapsulation:
+    dot1q: "encapsulation dot1q vid {vlan_id}"
+    qinq: "encapsulation qinq vid {outer_vlan} ce-vid {inner_vlan}"
+    default: "encapsulation default"
+
+# ============================================================================
+# EVPN
+# ============================================================================
+evpn:
+  instance:
+    format: "evpn vpn-instance {name} bd-mode"
+    rd: "route-distinguisher {rd}"
+    rt: "vpn-target {rt}"
+
+  bridge_domain:
+    format: "bridge-domain {bd_id}"
+    evpn: "evpn binding vpn-instance {name}"
+
+# ============================================================================
+# ROUTE POLICY
+# ============================================================================
+route_policy:
+  format: "route-policy {name} {permit_deny} node {node}"
+
+  conditions:
+    if_match_community: "if-match community-filter {name}"
+    if_match_prefix: "if-match ip-prefix {name}"
+    if_match_as_path: "if-match as-path-filter {name}"
+
+  actions:
+    apply_community: "apply community {community}"
+    apply_local_pref: "apply local-preference {value}"
+    apply_cost: "apply cost {value}"
+
+# ============================================================================
+# PREFIX LIST
+# ============================================================================
+prefix_list:
+  format: "ip ip-prefix {name} index {index} {action} {prefix} {ge_le}"
+
+# ============================================================================
+# COMMUNITY FILTER
+# ============================================================================
+community_filter:
+  basic: "ip community-filter basic {name} {action} {community}"
+  advanced: "ip community-filter advanced {name} index {index} {action} {regex}"
+
+# ============================================================================
+# ACL
+# ============================================================================
+acl:
+  standard:
+    format: "acl number {number}"
+    rule: "rule {id} {action} source {source}"
+
+  extended:
+    format: "acl number {number}"
+    rule: "rule {id} {action} {protocol} source {source} destination {dest}"
+
+# ============================================================================
+# BFD
+# ============================================================================
+bfd:
+  global: "bfd"
+  session: "bfd {name} bind peer-ip {peer_ip}"
+  discriminator: "discriminator local {local} remote {remote}"
+  interval: "min-tx-interval {tx} min-rx-interval {rx} detect-multiplier {mult}"
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  classifier:
+    format: "traffic classifier {name} operator {operator}"
+    match_dscp: "if-match dscp {dscp}"
+
+  behavior:
+    format: "traffic behavior {name}"
+    remark: "remark dscp {dscp}"
+    queue: "queue {queue_name}"
+
+  policy:
+    format: "traffic policy {name}"
+    classifier_behavior: "classifier {classifier} behavior {behavior}"
+
+  apply: "traffic-policy {name} {direction}"
+
+# ============================================================================
+# SYSTEM
+# ============================================================================
+system:
+  hostname: "sysname {hostname}"
+  timezone: "clock timezone {tz} add {offset}"
+
+  ssh:
+    enable: "stelnet server enable"
+    version: "ssh server compatible-ssh1x disable"
+
+  ntp:
+    server: "ntp-service unicast-server {server}"
+    prefer: "ntp-service unicast-server {server} preference"
+
+  snmp:
+    version: "snmp-agent sys-info version {version}"
+    community: "snmp-agent community {access} {name}"
+
+  syslog:
+    host: "info-center loghost {host}"
+    facility: "info-center loghost {host} facility {facility}"
+
+  aaa:
+    scheme: "hwtacacs-server template {name}"
+    server: "hwtacacs-server authentication {ip}"

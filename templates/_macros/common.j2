@@ -1,0 +1,250 @@
+{# templates/_macros/common.j2 #}
+{# Macros Jinja2 compartilhadas entre todos os vendors #}
+
+{#- ============================================================================ -#}
+{#- COMENTARIOS                                                                  -#}
+{#- ============================================================================ -#}
+
+{#- Gera comentario no formato do vendor -#}
+{% macro comment(vendor, text) %}
+{%- if vendor == 'huawei_vrp' -%}
+#
+# {{ text }}
+#
+{%- elif vendor == 'juniper_junos' -%}
+/* {{ text }} */
+{%- elif vendor == 'cisco_iosxr' -%}
+!
+! {{ text }}
+!
+{%- elif vendor == 'nokia_sr' -%}
+# {{ text }}
+{%- else -%}
+# {{ text }}
+{%- endif -%}
+{% endmacro %}
+
+{#- Gera header de secao -#}
+{% macro section_header(vendor, title) %}
+{{ comment(vendor, '=' * 70) }}
+{{ comment(vendor, title | upper | center(70)) }}
+{{ comment(vendor, '=' * 70) }}
+{% endmacro %}
+
+{#- ============================================================================ -#}
+{#- INTERFACE NAMING                                                             -#}
+{#- ============================================================================ -#}
+
+{#- Gera nome de interface fisica -#}
+{% macro interface_name(vendor, intf_type, params) %}
+{%- if vendor == 'huawei_vrp' -%}
+    {%- if intf_type == '100g' -%}
+100GE{{ params.slot }}/{{ params.subslot }}/{{ params.port }}
+    {%- elif intf_type == '10g' -%}
+10GE{{ params.slot }}/{{ params.subslot }}/{{ params.port }}
+    {%- elif intf_type == '1g' -%}
+GigabitEthernet{{ params.slot }}/{{ params.subslot }}/{{ params.port }}
+    {%- elif intf_type == 'bundle' -%}
+Eth-Trunk{{ params.id }}
+    {%- elif intf_type == 'loopback' -%}
+LoopBack{{ params.id }}
+    {%- endif -%}
+{%- elif vendor == 'juniper_junos' -%}
+    {%- if intf_type == '100g' or intf_type == '40g' -%}
+et-{{ params.fpc }}/{{ params.pic }}/{{ params.port }}
+    {%- elif intf_type == '10g' -%}
+xe-{{ params.fpc }}/{{ params.pic }}/{{ params.port }}
+    {%- elif intf_type == '1g' -%}
+ge-{{ params.fpc }}/{{ params.pic }}/{{ params.port }}
+    {%- elif intf_type == 'bundle' -%}
+ae{{ params.id }}
+    {%- elif intf_type == 'loopback' -%}
+lo{{ params.id }}
+    {%- endif -%}
+{%- elif vendor == 'cisco_iosxr' -%}
+    {%- if intf_type == '100g' -%}
+HundredGigE{{ params.rack }}/{{ params.slot }}/{{ params.instance }}/{{ params.port }}
+    {%- elif intf_type == '10g' -%}
+TenGigE{{ params.rack }}/{{ params.slot }}/{{ params.instance }}/{{ params.port }}
+    {%- elif intf_type == '1g' -%}
+GigabitEthernet{{ params.rack }}/{{ params.slot }}/{{ params.instance }}/{{ params.port }}
+    {%- elif intf_type == 'bundle' -%}
+Bundle-Ether{{ params.id }}
+    {%- elif intf_type == 'loopback' -%}
+Loopback{{ params.id }}
+    {%- endif -%}
+{%- elif vendor == 'nokia_sr' -%}
+    {%- if intf_type == 'physical' -%}
+{{ params.slot }}/{{ params.mda }}/{{ params.port }}
+    {%- elif intf_type == 'bundle' or intf_type == 'lag' -%}
+lag-{{ params.id }}
+    {%- elif intf_type == 'loopback' -%}
+loopback{{ params.id }}
+    {%- endif -%}
+{%- endif -%}
+{% endmacro %}
+
+{#- Gera nome de subinterface -#}
+{% macro subinterface_name(vendor, parent, vlan_or_unit) %}
+{%- if vendor == 'huawei_vrp' -%}
+{{ parent }}.{{ vlan_or_unit }}
+{%- elif vendor == 'juniper_junos' -%}
+{{ parent }}.{{ vlan_or_unit }}
+{%- elif vendor == 'cisco_iosxr' -%}
+{{ parent }}.{{ vlan_or_unit }}
+{%- elif vendor == 'nokia_sr' -%}
+{{ parent }}:{{ vlan_or_unit }}
+{%- endif -%}
+{% endmacro %}
+
+{#- ============================================================================ -#}
+{#- ROUTE TARGETS E ROUTE DISTINGUISHERS                                         -#}
+{#- ============================================================================ -#}
+
+{#- Formata RT para o vendor -#}
+{% macro format_rt(vendor, rt) %}
+{%- if vendor == 'nokia_sr' -%}
+target:{{ rt }}
+{%- else -%}
+{{ rt }}
+{%- endif -%}
+{% endmacro %}
+
+{#- Gera RD a partir de ASN e customer_id -#}
+{% macro generate_rd(asn, customer_id) %}
+{{ asn }}:{{ customer_id }}
+{%- endmacro %}
+
+{#- Gera RT a partir de ASN e vpn_id -#}
+{% macro generate_rt(asn, vpn_id) %}
+{{ asn }}:{{ vpn_id }}
+{%- endmacro %}
+
+{#- ============================================================================ -#}
+{#- IP ADDRESS HELPERS                                                           -#}
+{#- ============================================================================ -#}
+
+{#- Extrai endereco IP de um prefix CIDR -#}
+{% macro ip_address(prefix) %}
+{{ prefix.split('/')[0] }}
+{%- endmacro %}
+
+{#- Extrai prefix length de um prefix CIDR -#}
+{% macro prefix_length(prefix) %}
+{{ prefix.split('/')[1] }}
+{%- endmacro %}
+
+{#- Converte prefix length para netmask (IPv4) -#}
+{% macro prefix_to_netmask(prefix_len) %}
+{%- set prefix_len = prefix_len | int -%}
+{%- set mask = (0xffffffff << (32 - prefix_len)) & 0xffffffff -%}
+{{ (mask >> 24) & 0xff }}.{{ (mask >> 16) & 0xff }}.{{ (mask >> 8) & 0xff }}.{{ mask & 0xff }}
+{%- endmacro %}
+
+{#- ============================================================================ -#}
+{#- ISIS NET GENERATION                                                          -#}
+{#- ============================================================================ -#}
+
+{#- Gera NET address para ISIS a partir de loopback IP -#}
+{% macro isis_net(loopback_ip, area='49.0001') %}
+{%- set octets = loopback_ip.split('.') -%}
+{%- set formatted = '%03d%03d.%03d%03d' | format(octets[0]|int, octets[1]|int, octets[2]|int, octets[3]|int) -%}
+{{ area }}.{{ formatted[0:4] }}.{{ formatted[4:8] }}.{{ formatted[9:13] }}.00
+{%- endmacro %}
+
+{#- ============================================================================ -#}
+{#- DESCRIPTION FORMATTING                                                        -#}
+{#- ============================================================================ -#}
+
+{#- Gera descricao padronizada de interface -#}
+{% macro interface_description(intf_type, peer, circuit_id=none, bandwidth=none) %}
+{%- set parts = [intf_type | upper, peer] -%}
+{%- if circuit_id -%}
+{%- set parts = parts + [circuit_id] -%}
+{%- endif -%}
+{%- if bandwidth -%}
+{%- set parts = parts + [bandwidth] -%}
+{%- endif -%}
+{{ parts | join(':') }}
+{%- endmacro %}
+
+{#- ============================================================================ -#}
+{#- NAMING CONVENTIONS                                                           -#}
+{#- ============================================================================ -#}
+
+{#- Gera nome de VRF -#}
+{% macro vrf_name(customer, service_type='CORP') %}
+VRF_{{ customer | upper | replace(' ', '-') }}_{{ service_type | upper }}
+{%- endmacro %}
+
+{#- Gera nome de VPLS/VSI -#}
+{% macro vpls_name(customer, service_id) %}
+VPLS_{{ customer | upper | replace(' ', '-') }}_{{ service_id }}
+{%- endmacro %}
+
+{#- Gera nome de VPWS -#}
+{% macro vpws_name(customer, circuit_id) %}
+VPWS_{{ customer | upper | replace(' ', '-') }}_{{ circuit_id }}
+{%- endmacro %}
+
+{#- Gera nome de SR Policy -#}
+{% macro sr_policy_name(color, endpoint, intent='DEFAULT') %}
+SRP_{{ color }}_{{ endpoint }}_{{ intent | upper }}
+{%- endmacro %}
+
+{#- ============================================================================ -#}
+{#- CONDITIONAL BLOCKS                                                           -#}
+{#- ============================================================================ -#}
+
+{#- Bloco condicional para SRv6 -#}
+{% macro if_srv6_enabled(config) %}
+{%- if config.srv6 is defined and config.srv6.enabled | default(false) -%}
+{{ caller() }}
+{%- endif -%}
+{% endmacro %}
+
+{#- Bloco condicional para SR-MPLS -#}
+{% macro if_sr_mpls_enabled(config) %}
+{%- if config.sr_mpls is defined and config.sr_mpls.enabled | default(true) -%}
+{{ caller() }}
+{%- endif -%}
+{% endmacro %}
+
+{#- Bloco condicional para BFD -#}
+{% macro if_bfd_enabled(config) %}
+{%- if config.bfd is defined and config.bfd.enabled | default(true) -%}
+{{ caller() }}
+{%- endif -%}
+{% endmacro %}
+
+{#- ============================================================================ -#}
+{#- LOOPS E ITERACOES                                                            -#}
+{#- ============================================================================ -#}
+
+{#- Itera sobre lista com indice -#}
+{% macro for_indexed(items) %}
+{%- for item in items -%}
+{{ caller(loop.index, item) }}
+{%- endfor -%}
+{% endmacro %}
+
+{#- Itera sobre dicionario -#}
+{% macro for_dict(dict_items) %}
+{%- for key, value in dict_items.items() -%}
+{{ caller(key, value) }}
+{%- endfor -%}
+{% endmacro %}
+
+{#- ============================================================================ -#}
+{#- VALIDACAO                                                                    -#}
+{#- ============================================================================ -#}
+
+{#- Verifica se campo existe e nao esta vazio -#}
+{% macro is_defined(value) %}
+{{ value is defined and value is not none and value != '' }}
+{%- endmacro %}
+
+{#- Retorna valor ou default -#}
+{% macro default_value(value, default) %}
+{{ value if value is defined and value is not none else default }}
+{%- endmacro %}

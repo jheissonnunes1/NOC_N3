@@ -1,0 +1,168 @@
+{# templates/cisco_iosxr/vpn/l3vpn.j2 #}
+{# Template L3VPN para Cisco IOS-XR #}
+{% from '_macros/common.j2' import comment, section_header, format_rt, ip_address, prefix_length, prefix_to_netmask %}
+
+{{ section_header('cisco_iosxr', 'L3VPN Configuration - ' ~ vpn.name) }}
+{{ comment('cisco_iosxr', 'Customer: ' ~ customer.name ~ ' | ID: ' ~ customer.id | default('N/A')) }}
+
+!
+! VRF Configuration
+!
+vrf {{ vpn.name }}
+ address-family ipv4 unicast
+  import route-target
+{% for rt in vpn.rt_import %}
+   {{ rt }}
+{% endfor %}
+  !
+  export route-target
+{% for rt in vpn.rt_export %}
+   {{ rt }}
+{% endfor %}
+  !
+ !
+{% if vpn.address_families is defined and 'ipv6' in vpn.address_families %}
+ address-family ipv6 unicast
+  import route-target
+{% for rt in vpn.rt_import %}
+   {{ rt }}
+{% endfor %}
+  !
+  export route-target
+{% for rt in vpn.rt_export %}
+   {{ rt }}
+{% endfor %}
+  !
+ !
+{% endif %}
+!
+
+{% if vpn.interfaces is defined and vpn.interfaces | length > 0 %}
+!
+! Interface Configuration
+!
+{% for intf in vpn.interfaces %}
+interface {{ intf.name }}{% if intf.vlan_id is defined %}.{{ intf.vlan_id }}{% endif %}
+
+ description {{ intf.description | default('L3VPN Interface - ' ~ vpn.name) }}
+ vrf {{ vpn.name }}
+{% if intf.vlan_id is defined %}
+ encapsulation dot1q {{ intf.vlan_id }}
+{% endif %}
+{% if intf.ipv4_address is defined %}
+ ipv4 address {{ ip_address(intf.ipv4_address) }} {{ prefix_to_netmask(prefix_length(intf.ipv4_address)) }}
+{% endif %}
+{% if intf.ipv6_address is defined %}
+ ipv6 address {{ intf.ipv6_address }}
+{% endif %}
+{% if intf.mtu is defined %}
+ mtu {{ intf.mtu }}
+{% endif %}
+{% if intf.qos_policy is defined %}
+ service-policy input {{ intf.qos_policy }}
+ service-policy output {{ intf.qos_policy }}
+{% endif %}
+!
+{% endfor %}
+{% endif %}
+
+{% if vpn.routing is defined %}
+{% if vpn.routing.protocol == 'bgp' and vpn.routing.bgp is defined %}
+!
+! BGP VRF Configuration
+!
+router bgp {{ our_asn | default(defaults.bgp.asn | default(64500)) }}
+ vrf {{ vpn.name }}
+  rd {{ vpn.rd }}
+  address-family ipv4 unicast
+   redistribute connected
+{% if vpn.routing.bgp.redistribute_static | default(false) %}
+   redistribute static
+{% endif %}
+  !
+{% for neighbor in vpn.routing.bgp.neighbors | default([]) %}
+  neighbor {{ neighbor.address }}
+   remote-as {{ neighbor.remote_as }}
+{% if neighbor.description is defined %}
+   description {{ neighbor.description }}
+{% endif %}
+{% if neighbor.password is defined %}
+   password encrypted {{ neighbor.password }}
+{% endif %}
+{% if neighbor.bfd | default(defaults.bgp.pe_ce.bfd.enabled | default(true)) %}
+   bfd fast-detect
+   bfd minimum-interval {{ defaults.bgp.pe_ce.bfd.min_interval | default(300) }}
+   bfd multiplier {{ defaults.bgp.pe_ce.bfd.multiplier | default(3) }}
+{% endif %}
+   address-family ipv4 unicast
+{% if neighbor.default_originate | default(false) %}
+    default-originate
+{% endif %}
+{% if neighbor.prefix_limit is defined %}
+    maximum-prefix {{ neighbor.prefix_limit }} 80 restart 30
+{% endif %}
+{% if vpn.import_policy is defined %}
+    route-policy {{ vpn.import_policy }} in
+{% endif %}
+{% if vpn.export_policy is defined %}
+    route-policy {{ vpn.export_policy }} out
+{% endif %}
+   !
+  !
+{% endfor %}
+ !
+!
+{% endif %}
+
+{% if vpn.routing.protocol == 'ospf' and vpn.routing.ospf is defined %}
+!
+! OSPF VRF Configuration
+!
+router ospf {{ vpn.routing.ospf.process_id | default(vpn.customer_id | default(1)) }}
+ vrf {{ vpn.name }}
+  router-id {{ device.loopback_ip | default('10.255.255.1') }}
+{% if vpn.routing.ospf.redistribute_bgp | default(false) %}
+  redistribute bgp {{ our_asn | default(64500) }}
+{% endif %}
+  area {{ vpn.routing.ospf.area | default(0) }}
+{% for intf in vpn.interfaces | default([]) %}
+   interface {{ intf.name }}{% if intf.vlan_id is defined %}.{{ intf.vlan_id }}{% endif %}
+
+{% endfor %}
+  !
+ !
+!
+{% endif %}
+
+{% if vpn.routing.protocol == 'static' and vpn.routing.static_routes is defined %}
+!
+! Static Routes for VRF
+!
+router static
+ vrf {{ vpn.name }}
+  address-family ipv4 unicast
+{% for route in vpn.routing.static_routes %}
+   {{ ip_address(route.prefix) }}/{{ prefix_length(route.prefix) }} {{ route.next_hop }}{% if route.description is defined %} description {{ route.description }}{% endif %}
+
+{% endfor %}
+  !
+ !
+!
+{% endif %}
+{% endif %}
+
+{% if vpn.srv6 is defined and vpn.srv6.enabled | default(false) %}
+!
+! SRv6 VPN Configuration
+!
+vrf {{ vpn.name }}
+ address-family ipv4 unicast
+  segment-routing srv6
+   locator {{ vpn.srv6.locator }}
+   alloc mode per-vrf
+  !
+ !
+!
+{% endif %}
+
+{{ comment('cisco_iosxr', 'End of L3VPN Configuration - ' ~ vpn.name) }}

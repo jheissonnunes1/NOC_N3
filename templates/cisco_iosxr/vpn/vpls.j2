@@ -1,0 +1,135 @@
+{# templates/cisco_iosxr/vpn/vpls.j2 #}
+{# Template VPLS/L2VPN para Cisco IOS-XR #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('cisco_iosxr', 'VPLS/L2VPN Configuration - ' ~ l2vpn.name) }}
+{{ comment('cisco_iosxr', 'Customer: ' ~ customer.name ~ ' | Service ID: ' ~ l2vpn.service_id | default('N/A')) }}
+
+!
+! L2VPN Bridge Domain Configuration
+!
+l2vpn
+ bridge group {{ customer.name | default('BG-DEFAULT') }}
+  bridge-domain {{ l2vpn.name }}
+{% if l2vpn.vpls is defined %}
+{% if l2vpn.vpls.mac_table_size is defined %}
+   mac
+    limit
+     maximum {{ l2vpn.vpls.mac_table_size }}
+     action flood
+    !
+   !
+{% endif %}
+{% if l2vpn.vpls.mac_aging is defined %}
+   mac
+    aging
+     time {{ l2vpn.vpls.mac_aging }}
+    !
+   !
+{% endif %}
+{% if l2vpn.vpls.learning | default(true) == false %}
+   mac
+    learning disable
+   !
+{% endif %}
+{% endif %}
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+{% for ac in l2vpn.access_interfaces %}
+   interface {{ ac.interface }}{% if ac.outer_vlan is defined %}.{{ ac.outer_vlan }}{% endif %}
+
+{% if l2vpn.split_horizon_group is defined and ac.interface in l2vpn.split_horizon_group %}
+    split-horizon group
+{% endif %}
+   !
+{% endfor %}
+{% endif %}
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+   vfi {{ l2vpn.name }}-VFI
+    vpn-id {{ l2vpn.service_id }}
+    autodiscovery bgp
+     rd {{ l2vpn.rd }}
+     route-target {{ l2vpn.rt_export | default([l2vpn.rd]) | first }}
+{% if l2vpn.vpls is defined and l2vpn.vpls.ve_id is defined %}
+     signaling-protocol bgp
+      ve-id {{ l2vpn.vpls.ve_id }}
+      ve-range {{ l2vpn.vpls.ve_range | default(10) }}
+     !
+{% endif %}
+    !
+   !
+{% elif l2vpn.signaling == 'ldp' %}
+   vfi {{ l2vpn.name }}-VFI
+    vpn-id {{ l2vpn.service_id }}
+{% for peer in l2vpn.vpls.peers | default([]) %}
+    neighbor {{ peer.pe_address }} pw-id {{ peer.pw_id }}
+{% if peer.pw_class is defined %}
+     pw-class {{ peer.pw_class }}
+{% endif %}
+    !
+{% endfor %}
+   !
+{% endif %}
+{% if l2vpn.srv6 is defined and l2vpn.srv6.enabled | default(false) %}
+   !
+   ! SRv6 Configuration
+   !
+   vfi {{ l2vpn.name }}-VFI
+    autodiscovery bgp
+     segment-routing srv6
+      locator {{ l2vpn.srv6.locator }}
+     !
+    !
+   !
+{% endif %}
+  !
+ !
+!
+
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+!
+! Interface Configuration
+!
+{% for ac in l2vpn.access_interfaces %}
+interface {{ ac.interface }}{% if ac.outer_vlan is defined %}.{{ ac.outer_vlan }}{% endif %} l2transport
+ description {{ ac.description | default('VPLS Access - ' ~ l2vpn.name) }}
+{% if ac.encapsulation | default('dot1q') == 'dot1q' %}
+{% if ac.outer_vlan is defined %}
+ encapsulation dot1q {{ ac.outer_vlan }}
+{% endif %}
+{% elif ac.encapsulation == 'qinq' %}
+ encapsulation dot1q {{ ac.outer_vlan }} second-dot1q {{ ac.inner_vlan }}
+{% elif ac.encapsulation == 'default' or ac.encapsulation == 'untagged' %}
+ encapsulation untagged
+{% endif %}
+{% if ac.rewrite is defined %}
+{% if ac.rewrite.ingress == 'pop' %}
+ rewrite ingress tag pop 1 symmetric
+{% elif ac.rewrite.ingress == 'push' %}
+ rewrite ingress tag push dot1q {{ ac.rewrite.ingress_vlan }} symmetric
+{% endif %}
+{% endif %}
+!
+{% endfor %}
+{% endif %}
+
+{% if l2vpn.storm_control is defined and l2vpn.storm_control.enabled | default(true) %}
+!
+! Storm Control Configuration
+!
+{% for ac in l2vpn.access_interfaces | default([]) %}
+interface {{ ac.interface }}{% if ac.outer_vlan is defined %}.{{ ac.outer_vlan }}{% endif %}
+
+{% if l2vpn.storm_control.broadcast_rate is defined %}
+ storm-control broadcast pps {{ l2vpn.storm_control.broadcast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.multicast_rate is defined %}
+ storm-control multicast pps {{ l2vpn.storm_control.multicast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.unknown_unicast_rate is defined %}
+ storm-control unknown-unicast pps {{ l2vpn.storm_control.unknown_unicast_rate }}
+{% endif %}
+!
+{% endfor %}
+{% endif %}
+
+{{ comment('cisco_iosxr', 'End of VPLS/L2VPN Configuration - ' ~ l2vpn.name) }}

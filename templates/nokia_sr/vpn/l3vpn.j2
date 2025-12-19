@@ -1,0 +1,155 @@
+{# templates/nokia_sr/vpn/l3vpn.j2 #}
+{# Template L3VPN para Nokia SR OS #}
+{% from '_macros/common.j2' import comment, section_header, format_rt, ip_address, prefix_length %}
+
+{{ section_header('nokia_sr', 'L3VPN Configuration - ' ~ vpn.name) }}
+{{ comment('nokia_sr', 'Customer: ' ~ customer.name ~ ' | ID: ' ~ customer.id | default('N/A')) }}
+
+/configure {
+    service {
+        vprn "{{ vpn.name }}" {
+            admin-state enable
+            description "{{ vpn.description | default('L3VPN - ' ~ customer.name) }}"
+            customer "{{ customer.name | default('DEFAULT') }}"
+            service-id {{ vpn.service_id | default(vpn.customer_id | default(1)) }}
+            autonomous-system {{ our_asn | default(defaults.bgp.asn | default(64500)) }}
+            route-distinguisher "{{ vpn.rd }}"
+            vrf-target {
+{% for rt in vpn.rt_import %}
+                import target:{{ rt }}
+{% endfor %}
+{% for rt in vpn.rt_export %}
+                export target:{{ rt }}
+{% endfor %}
+            }
+{% if vpn.interfaces is defined and vpn.interfaces | length > 0 %}
+{% for intf in vpn.interfaces %}
+            interface "{{ intf.name }}" {
+                description "{{ intf.description | default('L3VPN Interface - ' ~ vpn.name) }}"
+{% if intf.ipv4_address is defined %}
+                ipv4 {
+                    primary {
+                        address {{ ip_address(intf.ipv4_address) }}
+                        prefix-length {{ prefix_length(intf.ipv4_address) }}
+                    }
+                }
+{% endif %}
+{% if intf.ipv6_address is defined %}
+                ipv6 {
+                    address {{ intf.ipv6_address }} {
+                    }
+                }
+{% endif %}
+                sap {{ intf.port | default(intf.name) }}:{{ intf.vlan_id | default(0) }} {
+{% if intf.qos_policy is defined %}
+                    ingress {
+                        qos {
+                            sap-ingress "{{ intf.qos_policy }}"
+                        }
+                    }
+                    egress {
+                        qos {
+                            sap-egress "{{ intf.qos_policy }}"
+                        }
+                    }
+{% endif %}
+                }
+            }
+{% endfor %}
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'bgp' and vpn.routing.bgp is defined %}
+            bgp-ipvpn {
+                mpls {
+                    admin-state enable
+                    route-distinguisher "{{ vpn.rd }}"
+                    vrf-target {
+{% for rt in vpn.rt_import %}
+                        import target:{{ rt }}
+{% endfor %}
+{% for rt in vpn.rt_export %}
+                        export target:{{ rt }}
+{% endfor %}
+                    }
+                    auto-bind-tunnel {
+                        resolution any
+                    }
+                }
+            }
+            bgp {
+                admin-state enable
+{% for neighbor in vpn.routing.bgp.neighbors | default([]) %}
+                group "{{ neighbor.group | default('CE-NEIGHBORS') }}" {
+                    type external
+                    peer-as {{ neighbor.remote_as }}
+{% if neighbor.bfd | default(defaults.bgp.pe_ce.bfd.enabled | default(true)) %}
+                    bfd-liveness {
+                        admin-state enable
+                    }
+{% endif %}
+                }
+                neighbor "{{ neighbor.address }}" {
+                    group "{{ neighbor.group | default('CE-NEIGHBORS') }}"
+                    description "{{ neighbor.description | default('CE neighbor') }}"
+{% if neighbor.password is defined %}
+                    authentication-key "{{ neighbor.password }}"
+{% endif %}
+{% if neighbor.prefix_limit is defined %}
+                    family {
+                        ipv4 {
+                            prefix-limit {{ neighbor.prefix_limit }}
+                        }
+                    }
+{% endif %}
+{% if neighbor.default_originate | default(false) %}
+                    export {
+                        policy "DEFAULT-ORIGINATE"
+                    }
+{% endif %}
+                }
+{% endfor %}
+            }
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'ospf' and vpn.routing.ospf is defined %}
+            ospf {{ vpn.routing.ospf.process_id | default(0) }} {
+                admin-state enable
+                area {{ vpn.routing.ospf.area | default('0.0.0.0') }} {
+{% for intf in vpn.interfaces | default([]) %}
+                    interface "{{ intf.name }}" {
+                        interface-type point-to-point
+                    }
+{% endfor %}
+                }
+{% if vpn.routing.ospf.redistribute_bgp | default(false) %}
+                export-policy "OSPF-EXPORT-BGP"
+{% endif %}
+            }
+{% endif %}
+{% if vpn.routing is defined and vpn.routing.protocol == 'static' and vpn.routing.static_routes is defined %}
+            static-routes {
+                route {{ route.prefix }} route-type unicast {
+{% for route in vpn.routing.static_routes %}
+                    next-hop "{{ route.next_hop }}" {
+                        admin-state enable
+{% if route.preference is defined %}
+                        preference {{ route.preference }}
+{% endif %}
+                    }
+{% endfor %}
+                }
+            }
+{% endif %}
+{% if vpn.srv6 is defined and vpn.srv6.enabled | default(false) %}
+            segment-routing-v6 {
+                locator "{{ vpn.srv6.locator }}" {
+                    function {
+                        end-dt4 {
+                        }
+                    }
+                }
+            }
+{% endif %}
+        }
+    }
+}
+
+{{ comment('nokia_sr', 'End of L3VPN Configuration - ' ~ vpn.name) }}

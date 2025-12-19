@@ -1,0 +1,155 @@
+{# templates/nokia_sr/vpn/vpls.j2 #}
+{# Template VPLS para Nokia SR OS #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('nokia_sr', 'VPLS Configuration - ' ~ l2vpn.name) }}
+{{ comment('nokia_sr', 'Customer: ' ~ customer.name ~ ' | Service ID: ' ~ l2vpn.service_id | default('N/A')) }}
+
+/configure {
+    service {
+        vpls "{{ l2vpn.name }}" {
+            admin-state enable
+            description "{{ l2vpn.description | default('VPLS - ' ~ customer.name) }}"
+            customer "{{ customer.name | default('DEFAULT') }}"
+            service-id {{ l2vpn.service_id }}
+{% if l2vpn.vpls is defined %}
+{% if l2vpn.vpls.mac_table_size is defined %}
+            fdb {
+                table-size {{ l2vpn.vpls.mac_table_size }}
+            }
+{% endif %}
+{% if l2vpn.vpls.mac_aging is defined %}
+            fdb {
+                aging {{ l2vpn.vpls.mac_aging }}
+            }
+{% endif %}
+{% if l2vpn.vpls.learning | default(true) == false %}
+            fdb {
+                discard-unknown-source true
+                mac-learning {
+                    admin-state disable
+                }
+            }
+{% endif %}
+{% endif %}
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+            bgp {
+                admin-state enable
+            }
+            bgp-vpls {
+                admin-state enable
+                route-distinguisher "{{ l2vpn.rd }}"
+                vsi-export "{{ l2vpn.name }}-EXPORT"
+                vsi-import "{{ l2vpn.name }}-IMPORT"
+                ve {
+                    name "{{ l2vpn.vpls.site_name | default(l2vpn.name ~ '-SITE') }}"
+                    id {{ l2vpn.vpls.ve_id }}
+                }
+                max-ve-id {{ l2vpn.vpls.ve_range | default(10) }}
+            }
+{% elif l2vpn.signaling == 'ldp' %}
+            ldp {
+                admin-state enable
+            }
+{% for peer in l2vpn.vpls.peers | default([]) %}
+            spoke-sdp {{ peer.sdp_id | default(loop.index) }}:{{ peer.vc_id | default(l2vpn.service_id) }} {
+                admin-state enable
+{% if peer.pw_class is defined %}
+                pw-template-binding {{ peer.pw_class }}
+{% endif %}
+            }
+{% endfor %}
+{% endif %}
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+{% for ac in l2vpn.access_interfaces %}
+            sap {{ ac.interface }}:{{ ac.outer_vlan | default('*') }}{% if ac.inner_vlan is defined %}.{{ ac.inner_vlan }}{% endif %} {
+                admin-state enable
+                description "{{ ac.description | default('VPLS Access - ' ~ l2vpn.name) }}"
+{% if l2vpn.split_horizon_group is defined and ac.interface in l2vpn.split_horizon_group %}
+                split-horizon-group "{{ l2vpn.split_horizon_group_id | default('SHG-1') }}"
+{% endif %}
+{% if ac.rewrite is defined %}
+                ingress {
+{% if ac.rewrite.ingress == 'pop' %}
+                    qos {
+                        sap-ingress {
+                            vlan-id-filter {{ ac.outer_vlan }}
+                        }
+                    }
+{% endif %}
+                }
+{% endif %}
+            }
+{% endfor %}
+{% endif %}
+{% if l2vpn.storm_control is defined and l2vpn.storm_control.enabled | default(true) %}
+{% for ac in l2vpn.access_interfaces | default([]) %}
+            sap {{ ac.interface }}:{{ ac.outer_vlan | default('*') }}{% if ac.inner_vlan is defined %}.{{ ac.inner_vlan }}{% endif %} {
+                ingress {
+                    rate-limit {
+{% if l2vpn.storm_control.broadcast_rate is defined %}
+                        broadcast {{ l2vpn.storm_control.broadcast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.multicast_rate is defined %}
+                        multicast {{ l2vpn.storm_control.multicast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.unknown_unicast_rate is defined %}
+                        unknown-unicast {{ l2vpn.storm_control.unknown_unicast_rate }}
+{% endif %}
+                    }
+                }
+            }
+{% endfor %}
+{% endif %}
+{% if l2vpn.srv6 is defined and l2vpn.srv6.enabled | default(false) %}
+            segment-routing-v6 {
+                locator "{{ l2vpn.srv6.locator }}" {
+                    function {
+                        end-dx2 {
+                        }
+                    }
+                }
+            }
+{% endif %}
+        }
+    }
+}
+
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+/configure {
+    policy-options {
+        policy-statement "{{ l2vpn.name }}-EXPORT" {
+            entry 10 {
+                from {
+                    family vpls
+                }
+                action {
+                    action-type accept
+                    community {
+{% for rt in l2vpn.rt_export | default([l2vpn.rd]) %}
+                        add "target:{{ rt }}"
+{% endfor %}
+                    }
+                }
+            }
+        }
+        policy-statement "{{ l2vpn.name }}-IMPORT" {
+            entry 10 {
+                from {
+                    family vpls
+                    community {
+{% for rt in l2vpn.rt_import | default([l2vpn.rd]) %}
+                        name "target:{{ rt }}"
+{% endfor %}
+                    }
+                }
+                action {
+                    action-type accept
+                }
+            }
+        }
+    }
+}
+{% endif %}
+
+{{ comment('nokia_sr', 'End of VPLS Configuration - ' ~ l2vpn.name) }}

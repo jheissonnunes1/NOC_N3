@@ -1,0 +1,334 @@
+# defaults/vendors/cisco_iosxr.yaml
+# Defaults especificos para Cisco IOS-XR (ASR, NCS series)
+---
+meta:
+  vendor: "cisco"
+  os: "iosxr"
+  version: "7.x+"
+  platforms:
+    - "ASR9001"
+    - "ASR9006"
+    - "ASR9010"
+    - "ASR9901"
+    - "ASR9904"
+    - "ASR9912"
+    - "NCS540"
+    - "NCS560"
+    - "NCS5500"
+    - "NCS5700"
+
+# ============================================================================
+# INTERFACE NAMING
+# ============================================================================
+interfaces:
+  naming:
+    ethernet_100g: "HundredGigE{rack}/{slot}/{instance}/{port}"
+    ethernet_40g: "FortyGigE{rack}/{slot}/{instance}/{port}"
+    ethernet_10g: "TenGigE{rack}/{slot}/{instance}/{port}"
+    ethernet_1g: "GigabitEthernet{rack}/{slot}/{instance}/{port}"
+    bundle: "Bundle-Ether{id}"
+    loopback: "Loopback{id}"
+    bvi: "BVI{id}"
+    null: "Null0"
+
+  subinterface:
+    format: "{interface}.{subinterface_id}"
+    encapsulation: "encapsulation dot1q {vlan_id}"
+
+  mtu:
+    default: 1514
+    jumbo: 9216
+
+# ============================================================================
+# CONFIG STRUCTURE
+# ============================================================================
+config_structure:
+  format: "flat"
+  comment: "!"
+  end_block: "!"
+  commit: "commit"
+
+# ============================================================================
+# BGP
+# ============================================================================
+bgp:
+  format: "router bgp {asn}"
+
+  neighbor:
+    format: "neighbor {ip}"
+    remote_as: "remote-as {asn}"
+    description: "description {description}"
+    password: "password encrypted {password}"
+    update_source: "update-source {interface}"
+    ebgp_multihop: "ebgp-multihop {ttl}"
+
+  address_family:
+    ipv4_unicast: "address-family ipv4 unicast"
+    vpnv4: "address-family vpnv4 unicast"
+    vpnv6: "address-family vpnv6 unicast"
+    l2vpn_evpn: "address-family l2vpn evpn"
+
+  vrf:
+    format: "vrf {name}"
+    rd: "rd {rd}"
+    address_family: "address-family ipv4 unicast"
+    route_target_import: "route-target import {rt}"
+    route_target_export: "route-target export {rt}"
+
+  options:
+    next_hop_self: "next-hop-self"
+    route_reflector_client: "route-reflector-client"
+    send_community: "send-community-ebgp"
+    soft_reconfiguration: "soft-reconfiguration inbound always"
+
+  bfd:
+    enable: "bfd fast-detect"
+    minimum_interval: "bfd minimum-interval {ms}"
+    multiplier: "bfd multiplier {mult}"
+
+# ============================================================================
+# ISIS
+# ============================================================================
+isis:
+  format: "router isis {instance}"
+
+  interface:
+    format: "interface {interface}"
+    circuit_type: "circuit-type {type}"
+    point_to_point: "point-to-point"
+    metric: "address-family ipv4 unicast metric {metric}"
+    bfd: "bfd fast-detect ipv4"
+
+  net: "net {net}"
+  level: "is-type {level}"
+  metric_style: "address-family ipv4 unicast metric-style wide"
+  lsp_mtu: "lsp-mtu {mtu}"
+
+# ============================================================================
+# MPLS
+# ============================================================================
+mpls:
+  ldp:
+    format: "mpls ldp"
+    router_id: "router-id {ip}"
+    interface: "interface {interface}"
+    igp_sync: "igp sync"
+    graceful_restart: "graceful-restart"
+
+  traffic_eng:
+    format: "mpls traffic-eng"
+    interface: "interface {interface}"
+    auto_tunnel: "auto-tunnel mesh"
+
+  label_range: "mpls label range {start} {end}"
+
+# ============================================================================
+# SEGMENT ROUTING
+# ============================================================================
+segment_routing:
+  sr_mpls:
+    format: "segment-routing"
+
+    global_block: "global-block {start} {end}"
+    local_block: "local-block {start} {end}"
+
+    isis:
+      format: "router isis {instance}"
+      enable: "address-family ipv4 unicast segment-routing mpls"
+      prefix_sid: "prefix-sid absolute {sid}"
+      prefix_sid_index: "prefix-sid index {index}"
+
+    ti_lfa:
+      enable: "fast-reroute per-prefix"
+      ti_lfa: "fast-reroute per-prefix ti-lfa"
+
+  srv6:
+    format: "segment-routing srv6"
+
+    encapsulation:
+      source_address: "encapsulation source-address {ip}"
+
+    locator:
+      format: "locators locator {name}"
+      prefix: "prefix {prefix}"
+
+    isis:
+      enable: "address-family ipv6 unicast segment-routing srv6"
+      locator: "locator {name}"
+
+# ============================================================================
+# VRF (L3VPN)
+# ============================================================================
+vrf:
+  format: "vrf {name}"
+  description: "description {description}"
+
+  address_family:
+    ipv4: "address-family ipv4 unicast"
+    ipv6: "address-family ipv6 unicast"
+    import_rt: "import route-target {rt}"
+    export_rt: "export route-target {rt}"
+
+  interface_binding: "vrf {name}"
+
+  srv6:
+    locator: "segment-routing srv6 locator {name}"
+    alloc_mode: "alloc mode {mode}"
+
+# ============================================================================
+# L2VPN
+# ============================================================================
+l2vpn:
+  format: "l2vpn"
+
+  bridge_group:
+    format: "bridge group {name}"
+    bridge_domain: "bridge-domain {name}"
+    interface: "interface {interface}"
+    routed_interface: "routed interface {interface}"
+
+  xconnect:
+    format: "xconnect group {name}"
+    p2p: "p2p {name}"
+    interface: "interface {interface}"
+    neighbor: "neighbor ipv4 {ip} pw-id {pw_id}"
+
+  evpn:
+    format: "evpn"
+    evi: "evi {id}"
+    advertise_mac: "advertise-mac"
+    rd: "rd {rd}"
+    route_target: "route-target {rt}"
+
+  pw_class:
+    format: "pw-class {name}"
+    encapsulation: "encapsulation mpls"
+    control_word: "control-word"
+
+# ============================================================================
+# ROUTE POLICY
+# ============================================================================
+route_policy:
+  format: "route-policy {name}"
+  end: "end-policy"
+
+  conditions:
+    if: "if"
+    elseif: "elseif"
+    else: "else"
+    endif: "endif"
+    destination: "destination in {prefix_set}"
+    community: "community matches-any {community_set}"
+    as_path: "as-path in {as_path_set}"
+
+  actions:
+    pass: "pass"
+    drop: "drop"
+    done: "done"
+    set_local_pref: "set local-preference {value}"
+    set_community: "set community {community}"
+    prepend_as: "prepend as-path {asn} {times}"
+
+# ============================================================================
+# PREFIX SET
+# ============================================================================
+prefix_set:
+  format: "prefix-set {name}"
+  entry: "{prefix} {ge_le}"
+  end: "end-set"
+
+# ============================================================================
+# COMMUNITY SET
+# ============================================================================
+community_set:
+  format: "community-set {name}"
+  entry: "{community}"
+  end: "end-set"
+
+# ============================================================================
+# AS PATH SET
+# ============================================================================
+as_path_set:
+  format: "as-path-set {name}"
+  entry: "ios-regex '{regex}'"
+  end: "end-set"
+
+# ============================================================================
+# ACL
+# ============================================================================
+acl:
+  ipv4:
+    format: "ipv4 access-list {name}"
+    permit: "permit {protocol} {source} {destination}"
+    deny: "deny {protocol} {source} {destination}"
+
+  ipv6:
+    format: "ipv6 access-list {name}"
+
+# ============================================================================
+# BFD
+# ============================================================================
+bfd:
+  format: "bfd"
+  interface: "interface {interface}"
+  echo_disable: "echo disable"
+  minimum_interval: "minimum-interval {ms}"
+  multiplier: "multiplier {mult}"
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  class_map:
+    format: "class-map match-any {name}"
+    match_dscp: "match dscp {dscp}"
+    match_mpls_exp: "match mpls experimental topmost {exp}"
+
+  policy_map:
+    format: "policy-map {name}"
+    class: "class {class_name}"
+    bandwidth: "bandwidth percent {percent}"
+    priority: "priority level {level}"
+    set_dscp: "set dscp {dscp}"
+    police: "police rate {rate}"
+
+  service_policy:
+    input: "service-policy input {name}"
+    output: "service-policy output {name}"
+
+# ============================================================================
+# SYSTEM
+# ============================================================================
+system:
+  hostname: "hostname {hostname}"
+  domain_name: "domain name {domain}"
+  clock_timezone: "clock timezone {tz} {offset}"
+
+  ssh:
+    server: "ssh server v2"
+    timeout: "ssh server timeout {seconds}"
+
+  telnet:
+    disable: "no telnet server"
+
+  ntp:
+    server: "ntp server {server}"
+    prefer: "ntp server {server} prefer"
+
+  logging:
+    host: "logging {host}"
+    facility: "logging facility {facility}"
+    trap: "logging trap {severity}"
+
+  snmp:
+    community: "snmp-server community {name} {access}"
+    host: "snmp-server host {host} traps version {version} {community}"
+
+  aaa:
+    authentication: "aaa authentication login default group {group} local"
+    authorization: "aaa authorization exec default group {group} local"
+    accounting: "aaa accounting exec default start-stop group {group}"
+
+  tacacs:
+    server_private: "tacacs-server host {host} key {key}"
+    group: "aaa group server tacacs+ {name}"

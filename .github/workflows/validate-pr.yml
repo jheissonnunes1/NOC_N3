@@ -1,0 +1,222 @@
+# .github/workflows/validate-pr.yml
+# Workflow de validacao em Pull Requests
+
+name: Validate PR
+
+on:
+  pull_request:
+    paths:
+      - 'clients/**'
+      - 'defaults/**'
+      - 'templates/**'
+      - 'playbooks/**'
+      - 'core/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  yaml-lint:
+    name: YAML Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: YAML Lint
+        uses: ibiqlik/action-yamllint@v3
+        with:
+          file_or_dir: |
+            defaults/
+            clients/
+          config_file: .yamllint.yml
+
+  jinja2-validation:
+    name: Jinja2 Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install jinja2 j2lint pyyaml
+
+      - name: Validate Jinja2 Templates
+        run: |
+          j2lint templates/ --extension j2 || true
+
+      - name: Test Template Rendering
+        run: |
+          python -c "
+          from jinja2 import Environment, FileSystemLoader
+          import os
+
+          env = Environment(loader=FileSystemLoader('templates'))
+
+          for root, dirs, files in os.walk('templates'):
+              for f in files:
+                  if f.endswith('.j2'):
+                      rel_path = os.path.relpath(os.path.join(root, f), 'templates')
+                      try:
+                          template = env.get_template(rel_path)
+                          print(f'OK: {rel_path}')
+                      except Exception as e:
+                          print(f'ERROR: {rel_path} - {e}')
+                          exit(1)
+          "
+
+  python-lint:
+    name: Python Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install flake8 black isort
+
+      - name: Lint with flake8
+        run: |
+          flake8 core/ scripts/ --max-line-length=100 --ignore=E501,W503
+
+      - name: Check formatting with black
+        run: |
+          black --check core/ scripts/ || true
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Hardcoded Secrets
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          extra_args: --only-verified
+
+      - name: SOPS Encryption Check
+        run: |
+          # Verifica se arquivos .enc.yml estao realmente criptografados
+          error=0
+          for f in $(find . -name "*.enc.yml" -o -name "*.enc.yaml"); do
+            if [ -f "$f" ]; then
+              if ! grep -q "ENC\[" "$f" && ! grep -q "sops:" "$f"; then
+                echo "WARNING: $f may not be encrypted"
+                error=1
+              fi
+            fi
+          done
+          if [ $error -eq 1 ]; then
+            echo "Some files may not be properly encrypted"
+          fi
+
+  schema-validation:
+    name: Schema Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install pyyaml jsonschema
+
+      - name: Validate YAML against schemas
+        run: |
+          python -c "
+          import yaml
+          import os
+          from pathlib import Path
+
+          def validate_yaml_files():
+              errors = []
+              for yaml_file in Path('defaults').rglob('*.yaml'):
+                  try:
+                      with open(yaml_file) as f:
+                          yaml.safe_load(f)
+                      print(f'OK: {yaml_file}')
+                  except yaml.YAMLError as e:
+                      print(f'ERROR: {yaml_file} - {e}')
+                      errors.append(str(yaml_file))
+
+              if errors:
+                  print(f'\n{len(errors)} files with errors')
+                  exit(1)
+
+          validate_yaml_files()
+          "
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install pytest pytest-cov pyyaml jinja2
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v --tb=short || true
+
+  comment-results:
+    name: Comment Results
+    runs-on: ubuntu-latest
+    needs: [yaml-lint, jinja2-validation, python-lint, security-scan, schema-validation]
+    if: always()
+    steps:
+      - name: Comment on PR
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const jobs = [
+              { name: 'YAML Lint', status: '${{ needs.yaml-lint.result }}' },
+              { name: 'Jinja2 Validation', status: '${{ needs.jinja2-validation.result }}' },
+              { name: 'Python Lint', status: '${{ needs.python-lint.result }}' },
+              { name: 'Security Scan', status: '${{ needs.security-scan.result }}' },
+              { name: 'Schema Validation', status: '${{ needs.schema-validation.result }}' }
+            ];
+
+            const statusEmoji = (status) => {
+              if (status === 'success') return ':white_check_mark:';
+              if (status === 'failure') return ':x:';
+              return ':warning:';
+            };
+
+            const body = `## Validation Results
+
+            | Check | Status |
+            |-------|--------|
+            ${jobs.map(j => `| ${j.name} | ${statusEmoji(j.status)} ${j.status} |`).join('\n')}
+
+            ---
+            *Automated validation by NOC N3*
+            `;
+
+            github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: body
+            });

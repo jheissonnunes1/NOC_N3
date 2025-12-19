@@ -1,0 +1,113 @@
+{# templates/huawei_vrp/vpn/vpls.j2 #}
+{# Template VPLS/VSI para Huawei VRP #}
+{% from '_macros/common.j2' import comment, section_header %}
+
+{{ section_header('huawei_vrp', 'VPLS/VSI Configuration - ' ~ l2vpn.name) }}
+{{ comment('huawei_vrp', 'Customer: ' ~ customer.name ~ ' | Service ID: ' ~ l2vpn.service_id | default('N/A')) }}
+
+#
+# VSI Configuration
+#
+vsi {{ l2vpn.name }} static
+{% if l2vpn.signaling | default('bgp') == 'bgp' %}
+ pwsignal bgp
+  route-distinguisher {{ l2vpn.rd }}
+{% for rt in l2vpn.rt_export | default([l2vpn.rd]) %}
+  vpn-target {{ rt }} export-extcommunity
+{% endfor %}
+{% for rt in l2vpn.rt_import | default([l2vpn.rd]) %}
+  vpn-target {{ rt }} import-extcommunity
+{% endfor %}
+{% if l2vpn.vpls is defined %}
+  site {{ l2vpn.vpls.ve_id }} range {{ l2vpn.vpls.ve_range | default(10) }}
+{% endif %}
+{% elif l2vpn.signaling == 'ldp' %}
+ pwsignal ldp
+  vsi-id {{ l2vpn.service_id }}
+{% for peer in l2vpn.vpls.peers | default([]) %}
+  peer {{ peer.pe_address }} pw-id {{ peer.pw_id }}{% if peer.vc_type is defined %} vc-type {{ peer.vc_type }}{% endif %}
+
+{% endfor %}
+{% endif %}
+ #
+{% if l2vpn.vpls is defined %}
+{% if l2vpn.vpls.mac_table_size is defined %}
+ mac-address limit maximum {{ l2vpn.vpls.mac_table_size }}
+{% endif %}
+{% if l2vpn.vpls.mac_aging is defined %}
+ mac-address aging-time {{ l2vpn.vpls.mac_aging }}
+{% endif %}
+{% if l2vpn.vpls.learning | default(true) == false %}
+ mac-address learning disable
+{% endif %}
+{% endif %}
+{% if l2vpn.srv6 is defined and l2vpn.srv6.enabled | default(false) %}
+ #
+ # SRv6 Configuration for VPLS
+ #
+ encapsulation srv6
+  locator {{ l2vpn.srv6.locator }}
+{% endif %}
+#
+
+{% if l2vpn.access_interfaces is defined and l2vpn.access_interfaces | length > 0 %}
+#
+# Interface Binding
+#
+{% for ac in l2vpn.access_interfaces %}
+interface {{ ac.interface }}
+ description {{ ac.description | default('VPLS Access - ' ~ l2vpn.name) }}
+{% if ac.encapsulation | default('dot1q') == 'dot1q' %}
+ l2 binding vsi {{ l2vpn.name }}
+{% if ac.outer_vlan is defined %}
+ encapsulation dot1q vid {{ ac.outer_vlan }}
+{% endif %}
+{% elif ac.encapsulation == 'qinq' %}
+ l2 binding vsi {{ l2vpn.name }}
+ encapsulation qinq vid {{ ac.outer_vlan }} ce-vid {{ ac.inner_vlan }}
+{% elif ac.encapsulation == 'default' or ac.encapsulation == 'untagged' %}
+ l2 binding vsi {{ l2vpn.name }}
+ encapsulation default
+{% endif %}
+{% if ac.rewrite is defined %}
+{% if ac.rewrite.ingress == 'pop' %}
+ rewrite pop single
+{% elif ac.rewrite.ingress == 'push' %}
+ rewrite push single vid {{ ac.rewrite.ingress_vlan }}
+{% endif %}
+{% endif %}
+#
+{% endfor %}
+{% endif %}
+
+{% if l2vpn.split_horizon_group is defined %}
+#
+# Split Horizon Configuration
+#
+{% for intf in l2vpn.split_horizon_group %}
+interface {{ intf }}
+ l2 binding vsi {{ l2vpn.name }} split-horizon-group {{ l2vpn.split_horizon_group_id | default(1) }}
+#
+{% endfor %}
+{% endif %}
+
+{% if l2vpn.storm_control is defined and l2vpn.storm_control.enabled | default(true) %}
+#
+# Storm Control
+#
+{% for ac in l2vpn.access_interfaces | default([]) %}
+interface {{ ac.interface }}
+{% if l2vpn.storm_control.broadcast_rate is defined %}
+ storm-control broadcast min-rate {{ l2vpn.storm_control.broadcast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.multicast_rate is defined %}
+ storm-control multicast min-rate {{ l2vpn.storm_control.multicast_rate }}
+{% endif %}
+{% if l2vpn.storm_control.unknown_unicast_rate is defined %}
+ storm-control unicast min-rate {{ l2vpn.storm_control.unknown_unicast_rate }}
+{% endif %}
+#
+{% endfor %}
+{% endif %}
+
+{{ comment('huawei_vrp', 'End of VPLS/VSI Configuration - ' ~ l2vpn.name) }}

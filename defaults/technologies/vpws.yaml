@@ -1,0 +1,255 @@
+# defaults/technologies/vpws.yaml
+# Configuracoes padrao para VPWS (Virtual Private Wire Service)
+---
+meta:
+  technology: "vpws"
+  standards:
+    - "RFC 4447 - Pseudowire Setup and Maintenance Using LDP"
+    - "RFC 4448 - Encapsulation Methods for Transport of Ethernet over MPLS"
+    - "RFC 6624 - Layer 2 Virtual Private Networks Using BGP"
+  description: "Point-to-point Layer 2 VPN service (Pseudowire)"
+
+# ============================================================================
+# VPWS CONFIGURATION
+# ============================================================================
+vpws:
+  # Signaling method
+  signaling: "ldp"  # ldp, bgp, static
+
+  # Circuit ID
+  circuit_id:
+    auto_generate: false
+    range_start: 1
+    range_end: 4294967295
+
+# ============================================================================
+# PSEUDOWIRE CONFIGURATION
+# ============================================================================
+pseudowire:
+  # PW Type
+  type: "ethernet"  # ethernet, vlan, hdlc, ppp, atm
+
+  # Control Word
+  control_word: true
+
+  # Sequencing
+  sequencing:
+    enabled: false
+    resync_threshold: 5
+
+  # MTU
+  mtu: 1500
+  mtu_match: true
+
+  # PW Status
+  status:
+    enabled: true
+    notification: true
+
+# ============================================================================
+# LDP SIGNALING (RFC 4447)
+# ============================================================================
+ldp_signaling:
+  # Targeted LDP
+  targeted_ldp:
+    enabled: true
+    hello_holdtime: 45
+    hello_interval: 15
+
+  # PW ID
+  pw_id:
+    format: "manual"  # manual, auto
+    range_start: 1
+    range_end: 4294967295
+
+  # Generalized PW ID FEC (FEC 129)
+  fec129:
+    enabled: false
+    agi:
+      type: 1
+      format: "{asn}:{service_id}"
+    saii:
+      type: 1
+      global_id: "{asn}"
+      prefix: "{pe_loopback}"
+      ac_id: "{local_ac_id}"
+    taii:
+      type: 1
+      global_id: "{asn}"
+      prefix: "{remote_pe}"
+      ac_id: "{remote_ac_id}"
+
+# ============================================================================
+# BGP SIGNALING (RFC 6624)
+# ============================================================================
+bgp_signaling:
+  # Route Distinguisher
+  rd:
+    format: "type1"
+    pattern: "{asn}:{circuit_id}"
+
+  # Route Target
+  rt:
+    format: "type0"
+    pattern: "{asn}:{circuit_id}"
+
+  # VPWS NLRI
+  nlri:
+    ve_id: true
+    label_block: true
+
+# ============================================================================
+# STATIC CONFIGURATION
+# ============================================================================
+static:
+  # Static PW
+  local_label: null
+  remote_label: null
+
+# ============================================================================
+# REDUNDANCY
+# ============================================================================
+redundancy:
+  enabled: false
+
+  # Mode
+  mode: "active-standby"  # active-standby, active-active
+
+  # Revertive
+  revertive: true
+  revert_delay: 60  # seconds
+
+  # Backup PW
+  backup:
+    enabled: false
+    standby: true
+    precedence: 1
+
+  # ICCP (Inter-Chassis Communication Protocol)
+  iccp:
+    enabled: false
+    redundancy_group: 1
+
+  # MC-LAG
+  mc_lag:
+    enabled: false
+
+# ============================================================================
+# ATTACHMENT CIRCUIT
+# ============================================================================
+attachment_circuit:
+  # Encapsulation
+  encapsulation:
+    dot1q:
+      enabled: true
+      vlan_id: null
+    qinq:
+      enabled: true
+      outer_vlan: null
+      inner_vlan: null
+    untagged:
+      enabled: true
+    default:
+      enabled: true
+
+  # VLAN rewrite
+  rewrite:
+    ingress:
+      action: "none"  # none, pop, push, swap
+      vlan: null
+    egress:
+      action: "none"
+      vlan: null
+
+  # Split Horizon
+  split_horizon:
+    enabled: false
+
+# ============================================================================
+# OAM
+# ============================================================================
+oam:
+  # VCCV (Virtual Circuit Connectivity Verification)
+  vccv:
+    enabled: true
+    cc_type: "control-word"  # control-word, router-alert, ttl-expiry
+    cv_type: "bfd"  # bfd, lsp-ping
+
+  # BFD for PW
+  bfd:
+    enabled: true
+    interval: 300
+    multiplier: 3
+    mode: "demand"
+
+  # Y.1731
+  y1731:
+    enabled: false
+
+# ============================================================================
+# QOS
+# ============================================================================
+qos:
+  enabled: true
+
+  ingress:
+    trust: "cos"  # cos, dscp
+    default_cos: 0
+
+  egress:
+    shaping: false
+    rate: null
+
+  # EXP bits
+  exp:
+    mode: "uniform"  # uniform, pipe, short-pipe
+
+# ============================================================================
+# PW CLASS
+# ============================================================================
+pw_class:
+  enabled: true
+  name_pattern: "PW-CLASS-{service_type}"
+
+  # Properties
+  encapsulation: "mpls"
+  control_word: true
+  sequencing: false
+  load_balancing: "flow-label"
+
+# ============================================================================
+# SRv6 VPWS
+# ============================================================================
+srv6:
+  enabled: false
+
+  # Locator
+  locator:
+    name_pattern: "VPWS_LOC"
+
+  # Behavior
+  behavior: "End.DX2"
+
+# ============================================================================
+# VENDOR SPECIFIC
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    service_type: "mpls l2vc"
+    command: "mpls l2vc {remote_pe} {pw_id} {encap}"
+    pw_class: "pw-class {name}"
+
+  juniper_junos:
+    service_type: "l2circuit"
+    command: "protocols l2circuit neighbor {remote_pe}"
+    interface: "interface {interface}"
+
+  cisco_iosxr:
+    service_type: "xconnect"
+    command: "l2vpn xconnect group {name}"
+    p2p: "p2p {name}"
+
+  nokia_sr:
+    service_type: "epipe"
+    command: "service epipe {name}"
+    spoke_sdp: "spoke-sdp {sdp_id}:{vc_id}"

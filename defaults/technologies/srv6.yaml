@@ -1,0 +1,308 @@
+# defaults/technologies/srv6.yaml
+# Configuracoes padrao para Segment Routing IPv6 (SRv6)
+---
+meta:
+  technology: "srv6"
+  standards:
+    - "RFC 8402 - Segment Routing Architecture"
+    - "RFC 8754 - IPv6 Segment Routing Header (SRH)"
+    - "RFC 8986 - Segment Routing over IPv6 (SRv6) Network Programming"
+    - "RFC 9252 - BGP Overlay Services Based on SRv6"
+  description: "Segment Routing over IPv6 for traffic engineering and VPN services"
+
+# ============================================================================
+# GLOBAL SRv6 CONFIGURATION
+# ============================================================================
+global:
+  enabled: false
+
+  # Source address for SRv6 encapsulation
+  source_address:
+    interface: "Loopback0"
+    ipv6_prefix: null  # Will use interface IPv6
+
+  # Encapsulation options
+  encapsulation:
+    reduced: false       # Reduced SRH
+    micro_segment: false # uSID
+
+# ============================================================================
+# LOCATOR CONFIGURATION
+# ============================================================================
+locator:
+  # Default locator settings
+  default:
+    name_pattern: "{function}_LOC"
+    prefix_length: 48
+    function_length: 16
+    args_length: 0
+
+  # Locator allocation strategy
+  allocation:
+    strategy: "manual"  # manual, auto
+    block_length: 32    # For uSID
+    node_length: 16     # For uSID
+
+  # Locator types
+  types:
+    main:
+      description: "Main locator for all services"
+      function_length: 16
+
+    vpn:
+      description: "Locator for VPN services"
+      function_length: 16
+
+    te:
+      description: "Locator for Traffic Engineering"
+      function_length: 16
+
+# ============================================================================
+# SRv6 SID BEHAVIORS (Network Programming)
+# ============================================================================
+behaviors:
+  # Endpoint behaviors
+  endpoint:
+    # Basic endpoint
+    end:
+      enabled: true
+      description: "Endpoint function"
+
+    # Endpoint with Layer 3 cross-connect
+    end_x:
+      enabled: true
+      description: "Endpoint with Layer 3 cross-connect"
+
+    # Endpoint with specific table lookup
+    end_t:
+      enabled: true
+      description: "Endpoint with specific IPv6 table lookup"
+
+    # Endpoint with decapsulation for IPv4
+    end_dt4:
+      enabled: true
+      description: "Endpoint with decapsulation and IPv4 table lookup"
+
+    # Endpoint with decapsulation for IPv6
+    end_dt6:
+      enabled: true
+      description: "Endpoint with decapsulation and IPv6 table lookup"
+
+    # Endpoint with decapsulation for dual-stack
+    end_dt46:
+      enabled: true
+      description: "Endpoint with decapsulation and IPv4/IPv6 table lookup"
+
+    # Endpoint with L2 cross-connect
+    end_dx2:
+      enabled: true
+      description: "Endpoint with Layer 2 cross-connect (L2VPN)"
+
+    # Endpoint with L2 table lookup unicast
+    end_dt2u:
+      enabled: true
+      description: "Endpoint with L2 table lookup unicast"
+
+    # Endpoint with L2 table lookup multicast
+    end_dt2m:
+      enabled: true
+      description: "Endpoint with L2 table lookup multicast"
+
+  # Transit behaviors
+  transit:
+    # Transit with specific next-hop
+    t:
+      enabled: true
+      description: "Transit behavior"
+
+    # Transit with L3 cross-connect
+    t_insert:
+      enabled: true
+      description: "Transit with SRH insertion"
+
+    # Transit with encapsulation
+    t_encaps:
+      enabled: true
+      description: "Transit with encapsulation"
+
+# ============================================================================
+# SID ALLOCATION
+# ============================================================================
+sid_allocation:
+  # L3VPN SID allocation
+  l3vpn:
+    mode: "per-vrf"  # per-vrf, per-prefix, per-nexthop
+    dynamic: true
+
+  # L2VPN SID allocation
+  l2vpn:
+    mode: "per-service"
+    dynamic: true
+
+  # TE Policy SID allocation
+  te:
+    mode: "per-policy"
+    dynamic: true
+
+# ============================================================================
+# IGP INTEGRATION
+# ============================================================================
+igp:
+  # ISIS integration
+  isis:
+    enabled: true
+    level: "level-2"
+    locator_advertisement: true
+    srv6_capability: true
+
+    # Flex-Algo for SRv6
+    flex_algo:
+      enabled: false
+      algorithms: [128, 129, 130]
+
+  # OSPF integration (limited)
+  ospf:
+    enabled: false
+    area: "0.0.0.0"
+
+# ============================================================================
+# BGP INTEGRATION
+# ============================================================================
+bgp:
+  # SRv6 VPN
+  vpn:
+    color_extended_community: true
+    srv6_sid_tlv: true
+
+  # Address families
+  address_families:
+    ipv4_unicast:
+      srv6_locator: true
+
+    ipv6_unicast:
+      srv6_locator: true
+
+    vpnv4:
+      srv6_locator: true
+      sid_allocation: "per-vrf"
+
+    vpnv6:
+      srv6_locator: true
+      sid_allocation: "per-vrf"
+
+    l2vpn_evpn:
+      srv6_locator: true
+
+# ============================================================================
+# SRv6 TRAFFIC ENGINEERING
+# ============================================================================
+traffic_engineering:
+  enabled: false
+
+  # SR Policy
+  policy:
+    color_range:
+      start: 1
+      end: 4294967295
+
+    binding_sid:
+      dynamic: true
+      explicit: false
+
+    candidate_path:
+      preference_range:
+        start: 1
+        end: 65535
+
+  # Segment list
+  segment_list:
+    max_segments: 6
+    weighted_ecmp: true
+
+  # Constraints
+  constraints:
+    affinity:
+      enabled: true
+      include_all: []
+      include_any: []
+      exclude_any: []
+
+    metric:
+      types: ["igp", "te", "latency"]
+      bound: null
+
+    disjoint:
+      enabled: false
+      groups: []
+
+# ============================================================================
+# MICRO-SID (uSID)
+# ============================================================================
+micro_sid:
+  enabled: false
+
+  # uSID format
+  format:
+    block_length: 32
+    node_length: 16
+    function_length: 16
+    args_length: 0
+
+  # uSID behaviors
+  behaviors:
+    uN: true      # uNode SID
+    uA: true      # uAdjacency SID
+    uDT4: true    # uDecapsulation IPv4
+    uDT6: true    # uDecapsulation IPv6
+    uDT46: true   # uDecapsulation dual-stack
+    uDX2: true    # uL2 cross-connect
+
+# ============================================================================
+# OAM
+# ============================================================================
+oam:
+  # SRv6 OAM
+  ping:
+    enabled: true
+
+  traceroute:
+    enabled: true
+
+  # Performance measurement
+  pm:
+    delay: true
+    loss: true
+
+# ============================================================================
+# SECURITY
+# ============================================================================
+security:
+  # SRH validation
+  srh_validation:
+    enabled: true
+    hmac: false
+
+  # Source address validation
+  source_validation:
+    enabled: true
+
+# ============================================================================
+# VENDOR SPECIFIC
+# ============================================================================
+vendor_overrides:
+  huawei_vrp:
+    command_prefix: "segment-routing ipv6"
+    locator_format: "locator {name} ipv6-prefix {prefix} {length}"
+    end_format: "opcode end {value}"
+
+  juniper_junos:
+    path: "source-packet-routing srv6"
+    locator_path: "locator {name}"
+
+  cisco_iosxr:
+    command_prefix: "segment-routing srv6"
+    locator_path: "locators locator {name}"
+
+  nokia_sr:
+    path: "segment-routing segment-routing-v6"
+    locator_format: "locator \"{name}\""
